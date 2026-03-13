@@ -48,21 +48,76 @@ def rename(src: str, new_name: str) -> str:
     return str(dst_path)
 
 
-def copy(src: str, dst_dir: str) -> str:
-    """Copy src into dst_dir, return destination path."""
+def unique_copy_path(dst_path: Path) -> Path:
+    """Return a non-colliding path by appending ' copy', ' copy 2', etc."""
+    stem, suffix, parent = dst_path.stem, dst_path.suffix, dst_path.parent
+    candidate = parent / f"{stem} copy{suffix}"
+    i = 2
+    while candidate.exists():
+        candidate = parent / f"{stem} copy {i}{suffix}"
+        i += 1
+    return candidate
+
+
+# Sentinel values returned by copy() to signal a conflict
+CONFLICT_EXISTS = "__CONFLICT_EXISTS__"
+
+
+def copy(src: str, dst_dir: str, on_conflict: str = "ask") -> str:
+    """
+    Copy src into dst_dir. Returns destination path on success.
+
+    on_conflict:
+        "ask"       → return CONFLICT_EXISTS so the caller can show a dialog
+        "replace"   → overwrite silently
+        "skip"      → do nothing, return ""
+        "keep_both" → rename with ' copy' suffix
+    """
     src_path = Path(src)
     dst_path = Path(dst_dir) / src_path.name
+
+    if dst_path.exists() and dst_path.resolve() == src_path.resolve():
+        # same file — always keep_both
+        dst_path = unique_copy_path(dst_path)
+    elif dst_path.exists():
+        if on_conflict == "ask":
+            return CONFLICT_EXISTS
+        elif on_conflict == "skip":
+            return ""
+        elif on_conflict == "keep_both":
+            dst_path = unique_copy_path(dst_path)
+        # "replace" → fall through, overwrite
+
     if src_path.is_dir():
+        if dst_path.exists():
+            shutil.rmtree(str(dst_path))
         shutil.copytree(str(src_path), str(dst_path))
     else:
         shutil.copy2(str(src_path), str(dst_path))
     return str(dst_path)
 
 
-def move(src: str, dst_dir: str) -> str:
-    """Move src into dst_dir, return destination path."""
+def move(src: str, dst_dir: str, on_conflict: str = "ask") -> str:
+    """
+    Move src into dst_dir. Returns destination path on success.
+
+    on_conflict: "ask" | "replace" | "skip" | "keep_both"
+    """
     src_path = Path(src)
     dst_path = Path(dst_dir) / src_path.name
+
+    if dst_path.exists() and dst_path.resolve() == src_path.resolve():
+        return ""   # moving to same location — no-op
+
+    if dst_path.exists():
+        if on_conflict == "ask":
+            return CONFLICT_EXISTS
+        elif on_conflict == "skip":
+            return ""
+        elif on_conflict == "keep_both":
+            dst_path = unique_copy_path(dst_path)
+        # "replace" → fall through
+
     shutil.move(str(src_path), str(dst_path))
     return str(dst_path)
 
