@@ -2,11 +2,11 @@
 from pathlib import Path
 
 from PyQt6.QtCore import Qt, QDir, QModelIndex, pyqtSignal, QPoint
-from PyQt6.QtGui import QFileSystemModel
+from PyQt6.QtGui import QFileSystemModel, QAction
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QListView, QTableView,
     QAbstractItemView, QHeaderView, QStackedWidget, QFrame,
-    QMenu, QAction
+    QMenu
 )
 
 from core import fs
