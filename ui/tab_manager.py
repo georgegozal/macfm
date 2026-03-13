@@ -21,16 +21,17 @@ class TabManager(QWidget):
     """
 
     # mirrors FileBrowser signals
-    navigated             = pyqtSignal(str)
-    selection_changed     = pyqtSignal(list)
-    request_copy          = pyqtSignal()
-    request_cut           = pyqtSignal()
-    request_paste         = pyqtSignal()
-    request_delete        = pyqtSignal()
-    request_rename        = pyqtSignal()
-    request_new_folder    = pyqtSignal()
-    request_new_file      = pyqtSignal()
-    request_open_terminal = pyqtSignal()
+    navigated                = pyqtSignal(str)
+    selection_changed        = pyqtSignal(list)
+    request_copy             = pyqtSignal()
+    request_cut              = pyqtSignal()
+    request_paste            = pyqtSignal()
+    request_delete           = pyqtSignal()
+    request_rename           = pyqtSignal()
+    request_new_folder       = pyqtSignal()
+    request_new_file         = pyqtSignal()
+    request_open_terminal    = pyqtSignal()
+    request_open_in_new_tab  = pyqtSignal(str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -55,6 +56,7 @@ class TabManager(QWidget):
 
         # open the first tab at Home
         self.new_tab(str(Path.home()))
+        self._update_tabbar_visibility()
 
     # ── tab lifecycle ────────────────────────────────────────────────────────
 
@@ -68,11 +70,17 @@ class TabManager(QWidget):
         idx = self._tabs.addTab(browser, title)
         self._tabs.setCurrentIndex(idx)
         self._connect_browser(browser)
+        self._update_tabbar_visibility()
 
     def _close_tab(self, idx: int):
         if self._tabs.count() <= 1:
             return          # never close the last tab
         self._tabs.removeTab(idx)
+        self._update_tabbar_visibility()
+
+    def _update_tabbar_visibility(self):
+        """Show tab bar only when there are 2+ tabs."""
+        self._tabs.tabBar().setVisible(self._tabs.count() > 1)
 
     def _on_tab_switched(self, idx: int):
         browser = self._tabs.widget(idx)
@@ -93,6 +101,7 @@ class TabManager(QWidget):
         browser.request_new_folder.connect(self.request_new_folder)
         browser.request_new_file.connect(self.request_new_file)
         browser.request_open_terminal.connect(self.request_open_terminal)
+        browser.request_open_in_new_tab.connect(self.request_open_in_new_tab)
 
     def _on_browser_navigated(self, path: str):
         # update the tab title

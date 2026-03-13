@@ -76,6 +76,7 @@ class MainWindow(QMainWindow):
         self._tabs.request_new_folder.connect(self._new_folder)
         self._tabs.request_new_file.connect(self._new_file)
         self._tabs.request_open_terminal.connect(self._open_terminal)
+        self._tabs.request_open_in_new_tab.connect(self._tabs.new_tab)
 
         # ── keyboard shortcuts ────────────────────────────────────────────────
         QShortcut(QKeySequence("Alt+Left"),       self, self._tabs.go_back)
