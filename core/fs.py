@@ -74,6 +74,85 @@ def make_dir(parent: str, name: str) -> str:
     return str(new_dir)
 
 
+def make_file(parent: str, name: str) -> str:
+    """Create an empty file, return its path."""
+    new_file = Path(parent) / name
+    new_file.touch()
+    return str(new_file)
+
+
+def open_in_terminal(path: str) -> None:
+    """Open a Terminal window at the given directory."""
+    dir_path = path if Path(path).is_dir() else str(Path(path).parent)
+    script = f'tell application "Terminal" to do script "cd {dir_path!r}"'
+    subprocess.Popen(["osascript", "-e", script])
+
+
+def compress(paths: list[str], dst_dir: str) -> str:
+    """Zip a list of files/dirs into dst_dir/<name>.zip. Returns zip path."""
+    import zipfile, os
+    if len(paths) == 1:
+        arc_name = Path(paths[0]).name + ".zip"
+    else:
+        arc_name = Path(dst_dir).name + "_archive.zip"
+    zip_path = Path(dst_dir) / arc_name
+    with zipfile.ZipFile(str(zip_path), "w", zipfile.ZIP_DEFLATED) as zf:
+        for src in paths:
+            p = Path(src)
+            if p.is_dir():
+                for f in p.rglob("*"):
+                    zf.write(str(f), str(f.relative_to(p.parent)))
+            else:
+                zf.write(str(p), p.name)
+    return str(zip_path)
+
+
+def extract(archive: str, dst_dir: str) -> None:
+    """Extract a zip archive into dst_dir."""
+    import zipfile
+    with zipfile.ZipFile(archive, "r") as zf:
+        zf.extractall(dst_dir)
+
+
+def get_open_with_apps(path: str) -> list[tuple[str, str]]:
+    """Return [(app_name, app_path), ...] that can open this file on macOS."""
+    try:
+        result = subprocess.run(
+            ["python3", "-c",
+             f"""
+import subprocess, json
+r = subprocess.run(
+    ['mdls', '-name', 'kMDItemContentType', '-raw', {path!r}],
+    capture_output=True, text=True
+)
+print(r.stdout.strip())
+"""],
+            capture_output=True, text=True, timeout=3
+        )
+    except Exception:
+        pass
+
+    # Use lsregister dump filtered by extension — simpler approach
+    ext = Path(path).suffix.lower()
+    common = {
+        ".txt": [("TextEdit", "/System/Applications/TextEdit.app"),
+                 ("VS Code", "/Applications/Visual Studio Code.app")],
+        ".py":  [("VS Code", "/Applications/Visual Studio Code.app"),
+                 ("TextEdit", "/System/Applications/TextEdit.app")],
+        ".pdf": [("Preview", "/System/Applications/Preview.app")],
+        ".png": [("Preview", "/System/Applications/Preview.app"),
+                 ("Photos", "/System/Applications/Photos.app")],
+        ".jpg": [("Preview", "/System/Applications/Preview.app"),
+                 ("Photos", "/System/Applications/Photos.app")],
+        ".jpeg": [("Preview", "/System/Applications/Preview.app"),
+                  ("Photos", "/System/Applications/Photos.app")],
+    }
+    apps = common.get(ext, [])
+    # always add Finder
+    apps = [(n, p) for n, p in apps if Path(p).exists()]
+    return apps
+
+
 def human_size(size_bytes: int) -> str:
     for unit in ("B", "KB", "MB", "GB", "TB"):
         if size_bytes < 1024:

@@ -1,6 +1,5 @@
-"""Bottom status bar: item count + selection info."""
+"""Bottom status bar."""
 from PyQt6.QtWidgets import QStatusBar, QLabel
-from PyQt6.QtCore import Qt
 
 
 class StatusBar(QStatusBar):
@@ -15,3 +14,6 @@ class StatusBar(QStatusBar):
             self._label.setText(f"{selected} selected  /  {total} items")
         else:
             self._label.setText(f"{total} items")
+
+    def show_message(self, msg: str, timeout_ms: int = 3000):
+        self.showMessage(msg, timeout_ms)
