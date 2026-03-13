@@ -451,4 +451,62 @@ QMenu#contextMenu {{
     border-radius: 6px;
     padding: 4px 0;
 }}
+
+/* ── tabs ────────────────────────────────────────────────── */
+QTabWidget::pane {{
+    border: none;
+    background: {t['list_bg']};
+}}
+
+QTabBar {{
+    background: {t['toolbar_bg']};
+}}
+
+QTabBar::tab {{
+    background: {t['toolbar_bg']};
+    color: {t['text_secondary']};
+    border: none;
+    border-bottom: 2px solid transparent;
+    padding: 6px 14px;
+    min-width: 80px;
+    max-width: 200px;
+}}
+
+QTabBar::tab:selected {{
+    color: {t['text']};
+    border-bottom: 2px solid {t['accent']};
+    background: {t['bg']};
+}}
+
+QTabBar::tab:hover:!selected {{
+    background: {t['list_hover']};
+    color: {t['text']};
+}}
+
+QTabBar::close-button {{
+    subcontrol-position: right;
+}}
+
+QToolButton#newTabBtn {{
+    background: transparent;
+    border: none;
+    color: {t['text_secondary']};
+    font-size: 18px;
+    padding: 2px 8px;
+    border-radius: 4px;
+}}
+
+QToolButton#newTabBtn:hover {{
+    background: {t['list_hover']};
+    color: {t['text']};
+}}
+
+/* ── conflict dialog ─────────────────────────────────────── */
+QLabel#conflictInfoBox {{
+    background: {t['surface']};
+    border: 1px solid {t['border']};
+    border-radius: 4px;
+    padding: 8px;
+    min-width: 180px;
+}}
 """
