@@ -41,8 +41,9 @@ class FileBrowser(QWidget):
     request_delete = pyqtSignal()
     request_rename = pyqtSignal()
     request_new_folder = pyqtSignal()
-    request_new_file   = pyqtSignal()
-    request_open_terminal = pyqtSignal()
+    request_new_file         = pyqtSignal()
+    request_open_terminal    = pyqtSignal()
+    request_open_in_new_tab  = pyqtSignal(str)   # path to open
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -180,8 +181,8 @@ class FileBrowser(QWidget):
             a = menu.addAction("Open")
             a.triggered.connect(lambda: fs.open_file(sel[0]))
             if is_dir:
-                a2 = menu.addAction("Open in New Tab")   # future
-                a2.setEnabled(False)
+                a2 = menu.addAction("Open in New Tab")
+                a2.triggered.connect(lambda: self.request_open_in_new_tab.emit(sel[0]))
 
             # Open With submenu
             ow_menu = menu.addMenu("Open With")
