@@ -183,8 +183,6 @@ class FileBrowser(QWidget):
             if is_dir:
                 a2 = menu.addAction("Open in New Tab")
                 a2.triggered.connect(lambda: self.request_open_in_new_tab.emit(sel[0]))
-                a3 = menu.addAction("Open in Terminal")
-                a3.triggered.connect(lambda: fs.open_in_terminal(sel[0]))
 
             # Open With submenu
             ow_menu = menu.addMenu("Open With")
@@ -226,10 +224,14 @@ class FileBrowser(QWidget):
 
         menu.addSeparator()
 
-        # Reveal
+        # Reveal / Terminal
         if single:
             menu.addAction("Reveal in Finder",
                            lambda: fs.reveal_in_finder(sel[0]))
+            # For dirs: open that dir; for files: open the parent (current) dir
+            term_path = sel[0] if is_dir else self._current_path
+            menu.addAction("Open in Terminal",
+                           lambda p=term_path: fs.open_in_terminal(p))
 
         # Get Info / Properties
         if single:
