@@ -1,4 +1,4 @@
-"""Sidebar: places, bookmarks (drag-and-drop), and mounted volumes."""
+"""Sidebar: places (fixed + user bookmarks) and mounted volumes."""
 import json
 from pathlib import Path
 
@@ -15,14 +15,17 @@ _BOOKMARKS_FILE = (
     Path.home() / "Library" / "Application Support" / "macfm" / "bookmarks.json"
 )
 
+_ROLE_PATH      = Qt.ItemDataRole.UserRole
+_ROLE_REMOVABLE = Qt.ItemDataRole.UserRole + 1   # True for user-added entries
+
 PLACES = [
-    ("Home",      str(Path.home()),                     "user-home"),
-    ("Desktop",   str(Path.home() / "Desktop"),         "user-desktop"),
-    ("Documents", str(Path.home() / "Documents"),       "folder-documents"),
-    ("Downloads", str(Path.home() / "Downloads"),       "folder-downloads"),
-    ("Music",     str(Path.home() / "Music"),           "folder-music"),
-    ("Pictures",  str(Path.home() / "Pictures"),        "folder-pictures"),
-    ("Videos",    str(Path.home() / "Movies"),          "folder-videos"),
+    ("Home",      str(Path.home())),
+    ("Desktop",   str(Path.home() / "Desktop")),
+    ("Documents", str(Path.home() / "Documents")),
+    ("Downloads", str(Path.home() / "Downloads")),
+    ("Music",     str(Path.home() / "Music")),
+    ("Pictures",  str(Path.home() / "Pictures")),
+    ("Videos",    str(Path.home() / "Movies")),
 ]
 
 
@@ -39,10 +42,10 @@ def _sep() -> QFrame:
     return f
 
 
-class _DropList(QListWidget):
-    """QListWidget that accepts folder drag-and-drop from the file browser or Finder."""
+class _PlacesList(QListWidget):
+    """Places list that accepts folder drops to add custom bookmarks."""
 
-    folder_dropped = pyqtSignal(str)   # emits the dropped folder path
+    folder_dropped = pyqtSignal(str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -76,40 +79,32 @@ class Sidebar(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("sidebar")
-        self.setMinimumWidth(120)   # resizable — no fixed width
+        self.setMinimumWidth(120)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 8, 0, 0)
         layout.setSpacing(0)
 
-        # ── Places ──────────────────────────────────────────────────────────
+        # ── Places (fixed defaults + user bookmarks) ─────────────────────────
         layout.addWidget(_section_label("  PLACES"))
-        self._places_list = self._make_list()
+        self._places_list = _PlacesList()
+        self._places_list.setObjectName("sidebarList")
+        self._places_list.setFrameShape(QFrame.Shape.NoFrame)
+        self._places_list.setSpacing(1)
+        self._places_list.itemClicked.connect(self._on_item_clicked)
+        self._places_list.folder_dropped.connect(self._add_bookmark)
+        self._places_list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self._places_list.customContextMenuRequested.connect(self._places_context_menu)
         layout.addWidget(self._places_list)
-
-        # ── Bookmarks ────────────────────────────────────────────────────────
-        layout.addWidget(_sep())
-        layout.addWidget(_section_label("  BOOKMARKS"))
-
-        self._bk_list = _DropList()
-        self._bk_list.setObjectName("sidebarList")
-        self._bk_list.setFrameShape(QFrame.Shape.NoFrame)
-        self._bk_list.setSpacing(1)
-        self._bk_list.itemClicked.connect(self._on_item_clicked)
-        self._bk_list.folder_dropped.connect(self._add_bookmark)
-        self._bk_list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
-        self._bk_list.customContextMenuRequested.connect(self._bk_context_menu)
-        layout.addWidget(self._bk_list)
-
-        # empty-state hint
-        self._bk_hint = QLabel("  Drop folders here")
-        self._bk_hint.setObjectName("sidebarHint")
-        layout.addWidget(self._bk_hint)
 
         # ── Devices ──────────────────────────────────────────────────────────
         layout.addWidget(_sep())
         layout.addWidget(_section_label("  DEVICES"))
-        self._volumes_list = self._make_list()
+        self._volumes_list = _PlacesList()
+        self._volumes_list.setObjectName("sidebarList")
+        self._volumes_list.setFrameShape(QFrame.Shape.NoFrame)
+        self._volumes_list.setSpacing(1)
+        self._volumes_list.itemClicked.connect(self._on_item_clicked)
         layout.addWidget(self._volumes_list)
 
         layout.addStretch()
@@ -120,80 +115,67 @@ class Sidebar(QWidget):
 
     # ── helpers ───────────────────────────────────────────────────────────────
 
-    def _make_list(self) -> QListWidget:
-        lw = QListWidget()
-        lw.setObjectName("sidebarList")
-        lw.setFrameShape(QFrame.Shape.NoFrame)
-        lw.setSpacing(1)
-        lw.itemClicked.connect(self._on_item_clicked)
-        return lw
-
-    def _make_item(self, label: str, path: str) -> QListWidgetItem:
+    def _make_item(self, label: str, path: str, removable: bool = False) -> QListWidgetItem:
         item = QListWidgetItem(f"  {label}")
-        item.setData(Qt.ItemDataRole.UserRole, path)
+        item.setData(_ROLE_PATH, path)
+        item.setData(_ROLE_REMOVABLE, removable)
         return item
 
     # ── places ────────────────────────────────────────────────────────────────
 
     def _populate_places(self):
-        for label, path, _icon in PLACES:
+        for label, path in PLACES:
             if Path(path).exists():
-                self._places_list.addItem(self._make_item(label, path))
+                self._places_list.addItem(self._make_item(label, path, removable=False))
 
-    # ── bookmarks ─────────────────────────────────────────────────────────────
+    # ── bookmarks (stored at end of places list) ──────────────────────────────
 
     def _load_bookmarks(self):
-        self._bk_list.clear()
-        bookmarks = []
-        if _BOOKMARKS_FILE.exists():
-            try:
-                bookmarks = json.loads(_BOOKMARKS_FILE.read_text())
-            except Exception:
-                pass
+        if not _BOOKMARKS_FILE.exists():
+            return
+        try:
+            bookmarks = json.loads(_BOOKMARKS_FILE.read_text())
+        except Exception:
+            return
         for bk in bookmarks:
             p = bk.get("path", "")
             if Path(p).exists():
-                self._bk_list.addItem(
-                    self._make_item(bk.get("label", Path(p).name), p)
+                self._places_list.addItem(
+                    self._make_item(bk.get("label", Path(p).name), p, removable=True)
                 )
-        self._update_bk_hint()
 
     def _save_bookmarks(self):
         data = []
-        for i in range(self._bk_list.count()):
-            item = self._bk_list.item(i)
-            data.append({
-                "label": item.text().strip(),
-                "path":  item.data(Qt.ItemDataRole.UserRole),
-            })
+        for i in range(self._places_list.count()):
+            item = self._places_list.item(i)
+            if item.data(_ROLE_REMOVABLE):
+                data.append({
+                    "label": item.text().strip(),
+                    "path":  item.data(_ROLE_PATH),
+                })
         _BOOKMARKS_FILE.parent.mkdir(parents=True, exist_ok=True)
         _BOOKMARKS_FILE.write_text(json.dumps(data, indent=2))
 
     def _add_bookmark(self, path: str):
         # avoid duplicates
-        for i in range(self._bk_list.count()):
-            if self._bk_list.item(i).data(Qt.ItemDataRole.UserRole) == path:
+        for i in range(self._places_list.count()):
+            if self._places_list.item(i).data(_ROLE_PATH) == path:
                 return
-        self._bk_list.addItem(self._make_item(Path(path).name, path))
+        self._places_list.addItem(self._make_item(Path(path).name, path, removable=True))
         self._save_bookmarks()
-        self._update_bk_hint()
 
-    def _update_bk_hint(self):
-        self._bk_hint.setVisible(self._bk_list.count() == 0)
-
-    def _bk_context_menu(self, pos):
-        item = self._bk_list.itemAt(pos)
-        if item is None:
-            return
+    def _places_context_menu(self, pos):
+        item = self._places_list.itemAt(pos)
+        if item is None or not item.data(_ROLE_REMOVABLE):
+            return   # no menu for fixed places
         menu = QMenu(self)
-        act = menu.addAction("Remove Bookmark")
+        act = menu.addAction("Remove from Places")
         act.triggered.connect(lambda: self._remove_bookmark(item))
-        menu.exec(self._bk_list.mapToGlobal(pos))
+        menu.exec(self._places_list.mapToGlobal(pos))
 
     def _remove_bookmark(self, item: QListWidgetItem):
-        self._bk_list.takeItem(self._bk_list.row(item))
+        self._places_list.takeItem(self._places_list.row(item))
         self._save_bookmarks()
-        self._update_bk_hint()
 
     # ── volumes ───────────────────────────────────────────────────────────────
 
@@ -208,6 +190,6 @@ class Sidebar(QWidget):
     # ── clicks ────────────────────────────────────────────────────────────────
 
     def _on_item_clicked(self, item: QListWidgetItem):
-        path = item.data(Qt.ItemDataRole.UserRole)
+        path = item.data(_ROLE_PATH)
         if path:
             self.navigate.emit(path)

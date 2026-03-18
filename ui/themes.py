@@ -367,15 +367,6 @@ QSplitter::handle:hover {{
     background: {t['accent']};
 }}
 
-/* ── sidebar bookmark hint ───────────────────────────────── */
-QLabel#sidebarHint {{
-    background: {t['sidebar_bg']};
-    color: {t['sidebar_section']};
-    font-size: 11px;
-    font-style: italic;
-    padding: 4px 0 4px 8px;
-}}
-
 /* ── scrollbar ───────────────────────────────────────────── */
 QScrollBar:vertical {{
     background: {t['scrollbar']};
