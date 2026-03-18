@@ -77,8 +77,12 @@ def copy(src: str, dst_dir: str, on_conflict: str = "ask") -> str:
     dst_path = Path(dst_dir) / src_path.name
 
     if dst_path.exists() and dst_path.resolve() == src_path.resolve():
-        # same file — always keep_both
-        dst_path = unique_copy_path(dst_path)
+        # pasting into the same directory as the source
+        if on_conflict in ("ask", "keep_both"):
+            dst_path = unique_copy_path(dst_path)
+        else:
+            # "skip" or "replace" → no-op (can't overwrite a file with itself)
+            return str(dst_path)
     elif dst_path.exists():
         if on_conflict == "ask":
             return CONFLICT_EXISTS
