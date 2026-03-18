@@ -5,7 +5,7 @@ from pathlib import Path
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import (
     QListWidget, QListWidgetItem, QLabel, QVBoxLayout, QWidget, QFrame,
-    QAbstractItemView, QMenu,
+    QAbstractItemView, QMenu, QSizePolicy,
 )
 
 from core.fs import list_volumes
@@ -95,7 +95,8 @@ class Sidebar(QWidget):
         self._places_list.folder_dropped.connect(self._add_bookmark)
         self._places_list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self._places_list.customContextMenuRequested.connect(self._places_context_menu)
-        layout.addWidget(self._places_list)
+        # Places gets all the available vertical space
+        layout.addWidget(self._places_list, stretch=1)
 
         # ── Devices ──────────────────────────────────────────────────────────
         layout.addWidget(_sep())
@@ -105,9 +106,11 @@ class Sidebar(QWidget):
         self._volumes_list.setFrameShape(QFrame.Shape.NoFrame)
         self._volumes_list.setSpacing(1)
         self._volumes_list.itemClicked.connect(self._on_item_clicked)
+        # Devices only takes as much height as its content needs
+        self._volumes_list.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum
+        )
         layout.addWidget(self._volumes_list)
-
-        layout.addStretch()
 
         self._populate_places()
         self._load_bookmarks()
