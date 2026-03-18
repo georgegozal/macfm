@@ -183,6 +183,8 @@ class FileBrowser(QWidget):
             if is_dir:
                 a2 = menu.addAction("Open in New Tab")
                 a2.triggered.connect(lambda: self.request_open_in_new_tab.emit(sel[0]))
+                a3 = menu.addAction("Open in Terminal")
+                a3.triggered.connect(lambda: fs.open_in_terminal(sel[0]))
 
             # Open With submenu
             ow_menu = menu.addMenu("Open With")
