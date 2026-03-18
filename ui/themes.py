@@ -359,7 +359,22 @@ QStatusBar {{
 }}
 
 /* ── splitter ────────────────────────────────────────────── */
-QSplitter::handle {{ background: {t['sidebar_sep']}; width: 1px; height: 1px; }}
+QSplitter::handle {{
+    background: {t['sidebar_sep']};
+    width: 4px;
+}}
+QSplitter::handle:hover {{
+    background: {t['accent']};
+}}
+
+/* ── sidebar bookmark hint ───────────────────────────────── */
+QLabel#sidebarHint {{
+    background: {t['sidebar_bg']};
+    color: {t['sidebar_section']};
+    font-size: 11px;
+    font-style: italic;
+    padding: 4px 0 4px 8px;
+}}
 
 /* ── scrollbar ───────────────────────────────────────────── */
 QScrollBar:vertical {{
