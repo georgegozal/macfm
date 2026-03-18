@@ -47,8 +47,8 @@ class MainWindow(QMainWindow):
         splitter.addWidget(self._tabs)
         splitter.setStretchFactor(0, 0)
         splitter.setStretchFactor(1, 1)
-        splitter.setSizes([190, 910])
-        splitter.setHandleWidth(1)
+        splitter.setSizes([200, 900])
+        splitter.setHandleWidth(4)
         self.setCentralWidget(splitter)
 
         # ── menu bar ─────────────────────────────────────────────────────────
