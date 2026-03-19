@@ -1,11 +1,13 @@
 """Main application window."""
 import os
+import sys
+import urllib.parse
 from pathlib import Path
 
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import Qt, QObject, QThread, pyqtSignal
 from PyQt6.QtGui import QKeySequence, QShortcut, QAction
 from PyQt6.QtWidgets import (
-    QMainWindow, QSplitter, QMenu,
+    QMainWindow, QSplitter, QMenu, QDialog,
     QInputDialog, QMessageBox, QApplication, QToolBar
 )
 
@@ -15,8 +17,26 @@ from ui.tab_manager      import TabManager
 from ui.statusbar        import StatusBar
 from ui.themes           import THEMES, build_qss
 from ui.conflict_dialog  import ConflictDialog
+from ui.network_dialog   import NetworkConnectDialog
 from core import fs
 from core.fs import CONFLICT_EXISTS
+
+
+class _MountWorker(QObject):
+    """Worker that runs mount_smb() in a background thread."""
+    mounted = pyqtSignal(str)   # emits mount path on success
+    error   = pyqtSignal(str)   # emits error message on failure
+
+    def __init__(self, host: str, share: str, username: str, password: str):
+        super().__init__()
+        self._args = host, share, username, password
+
+    def run(self) -> None:
+        try:
+            path = fs.mount_smb(*self._args)
+            self.mounted.emit(path)
+        except Exception as exc:
+            self.error.emit(str(exc))
 
 
 class MainWindow(QMainWindow):
@@ -58,7 +78,7 @@ class MainWindow(QMainWindow):
         self._toolbar.go_back.connect(self._tabs.go_back)
         self._toolbar.go_forward.connect(self._tabs.go_forward)
         self._toolbar.go_up.connect(self._tabs.go_up)
-        self._toolbar.navigate.connect(self._tabs.navigate)
+        self._toolbar.navigate.connect(self._handle_navigate)
         self._toolbar.view_icons.connect(self._tabs.set_icon_view)
         self._toolbar.view_details.connect(self._tabs.set_detail_view)
         self._toolbar.toggle_hidden.connect(self._tabs.toggle_hidden)
@@ -187,6 +207,59 @@ class MainWindow(QMainWindow):
         except PermissionError:
             count = 0
         self._statusbar.set_info(count, 0)
+
+    # ── network (SMB) ─────────────────────────────────────────────────────────
+
+    def _handle_navigate(self, path: str) -> None:
+        """Route address-bar input: SMB URLs open the connect dialog."""
+        if path.lower().startswith("smb://"):
+            self._connect_smb(path)
+        else:
+            self._tabs.navigate(path)
+
+    def _connect_smb(self, url: str) -> None:
+        """Parse an smb:// URL, show the credentials dialog, then mount."""
+        parsed = urllib.parse.urlparse(url)
+        host  = parsed.hostname or ""
+        # path is "/share" or "" — grab only the first component
+        share = parsed.path.lstrip("/").split("/")[0]
+
+        dlg = NetworkConnectDialog(host=host, share=share, parent=self)
+        if dlg.exec() != QDialog.DialogCode.Accepted:
+            # Restore the real current path in the address bar on cancel
+            self._toolbar.update_path(self._tabs.current_path())
+            return
+
+        self._mount_worker = _MountWorker(
+            dlg.result_host, dlg.result_share,
+            dlg.result_username, dlg.result_password,
+        )
+        self._mount_thread = QThread(self)
+        self._mount_worker.moveToThread(self._mount_thread)
+
+        self._mount_thread.started.connect(self._mount_worker.run)
+        self._mount_worker.mounted.connect(self._on_mount_success)
+        self._mount_worker.error.connect(self._on_mount_error)
+        self._mount_worker.mounted.connect(self._mount_thread.quit)
+        self._mount_worker.error.connect(self._mount_thread.quit)
+
+        self._statusbar.show_message("Mounting SMB share…")
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        self._mount_thread.start()
+
+    def _on_mount_success(self, mount_path: str) -> None:
+        QApplication.restoreOverrideCursor()
+        self._sidebar.refresh_volumes()
+        self._tabs.navigate(mount_path)
+        self._statusbar.show_message(f"Mounted: {mount_path}")
+
+    def _on_mount_error(self, msg: str) -> None:
+        QApplication.restoreOverrideCursor()
+        self._toolbar.update_path(self._tabs.current_path())
+        self._statusbar.show_message("Mount failed")
+        QMessageBox.critical(self, "SMB Connection Failed", msg)
+
+    # ── selection ─────────────────────────────────────────────────────────────
 
     def _on_selection_changed(self, paths: list[str]):
         try:
