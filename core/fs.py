@@ -1,7 +1,10 @@
 """Filesystem operations — copy, move, delete, rename, open."""
 import os
+import sys
+import time
 import shutil
 import subprocess
+import urllib.parse
 from pathlib import Path
 
 
@@ -218,3 +221,48 @@ def human_size(size_bytes: int) -> str:
             return f"{size_bytes:.1f} {unit}"
         size_bytes /= 1024
     return f"{size_bytes:.1f} PB"
+
+
+def mount_smb(host: str, share: str, username: str, password: str) -> str:
+    """Mount an SMB share via Finder/osascript. Returns the new /Volumes path.
+
+    Raises RuntimeError with a human-readable message on failure.
+    Only supported on macOS.
+    """
+    if sys.platform != "darwin":
+        raise RuntimeError("SMB mounting is only supported on macOS.")
+
+    if password:
+        creds = f"{urllib.parse.quote(username)}:{urllib.parse.quote(password)}@"
+    elif username:
+        creds = f"{urllib.parse.quote(username)}@"
+    else:
+        creds = ""
+
+    smb_url = f"smb://{creds}{host}/{share}"
+
+    # Snapshot /Volumes so we can detect the new entry after mounting
+    volumes = Path("/Volumes")
+    before = set(volumes.iterdir()) if volumes.exists() else set()
+
+    result = subprocess.run(
+        ["osascript", "-e",
+         f'tell application "Finder" to mount volume "{smb_url}"'],
+        capture_output=True, text=True, timeout=30,
+    )
+    if result.returncode != 0 or "error" in result.stderr.lower():
+        msg = result.stderr.strip() or result.stdout.strip() or "Unknown error"
+        raise RuntimeError(f"Could not mount {host}/{share}: {msg}")
+
+    # Poll /Volumes for up to 15 s waiting for the new mount to appear
+    deadline = time.monotonic() + 15.0
+    while time.monotonic() < deadline:
+        time.sleep(0.5)
+        after = set(volumes.iterdir()) if volumes.exists() else set()
+        new = after - before
+        if new:
+            return str(sorted(new)[0])
+
+    raise RuntimeError(
+        f"Share appeared to mount but could not be found under /Volumes after 15 s."
+    )
