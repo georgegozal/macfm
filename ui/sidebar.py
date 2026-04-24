@@ -1,22 +1,28 @@
-"""Sidebar: places (fixed + user bookmarks) and mounted volumes."""
+"""Sidebar: places, bookmarks, recent files, and mounted volumes."""
 import json
+import os
 from pathlib import Path
 
-from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtCore import Qt, pyqtSignal, QTimer
 from PyQt6.QtWidgets import (
     QListWidget, QListWidgetItem, QLabel, QVBoxLayout, QWidget, QFrame,
     QAbstractItemView, QMenu, QSizePolicy,
 )
 
-from core.fs import list_volumes
+from core.fs import list_volumes, human_size
 
 
 _BOOKMARKS_FILE = (
     Path.home() / "Library" / "Application Support" / "macfm" / "bookmarks.json"
 )
+_RECENTS_FILE = (
+    Path.home() / "Library" / "Application Support" / "macfm" / "recents.json"
+)
+_MAX_RECENTS = 10
+_TRASH = Path.home() / ".Trash"
 
 _ROLE_PATH      = Qt.ItemDataRole.UserRole
-_ROLE_REMOVABLE = Qt.ItemDataRole.UserRole + 1   # True for user-added entries
+_ROLE_REMOVABLE = Qt.ItemDataRole.UserRole + 1
 
 PLACES = [
     ("Home",      str(Path.home())),
@@ -42,9 +48,29 @@ def _sep() -> QFrame:
     return f
 
 
-class _PlacesList(QListWidget):
-    """Places list that accepts folder drops to add custom bookmarks."""
+def _trash_size() -> str:
+    """Return human-readable total size of ~/.Trash."""
+    try:
+        total = 0
+        for entry in os.scandir(_TRASH):
+            try:
+                if entry.is_file(follow_symlinks=False):
+                    total += entry.stat(follow_symlinks=False).st_size
+                elif entry.is_dir(follow_symlinks=False):
+                    for root, _, files in os.walk(entry.path):
+                        for fn in files:
+                            try:
+                                total += os.path.getsize(os.path.join(root, fn))
+                            except OSError:
+                                pass
+            except OSError:
+                pass
+        return human_size(total) if total > 0 else ""
+    except (OSError, StopIteration):
+        return ""
 
+
+class _PlacesList(QListWidget):
     folder_dropped = pyqtSignal(str)
 
     def __init__(self, parent=None):
@@ -85,7 +111,7 @@ class Sidebar(QWidget):
         layout.setContentsMargins(0, 8, 0, 0)
         layout.setSpacing(0)
 
-        # ── Places (fixed defaults + user bookmarks) ─────────────────────────
+        # ── Places ───────────────────────────────────────────────────────────
         layout.addWidget(_section_label("  PLACES"))
         self._places_list = _PlacesList()
         self._places_list.setObjectName("sidebarList")
@@ -95,8 +121,21 @@ class Sidebar(QWidget):
         self._places_list.folder_dropped.connect(self._add_bookmark)
         self._places_list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self._places_list.customContextMenuRequested.connect(self._places_context_menu)
-        # Places gets all the available vertical space
         layout.addWidget(self._places_list, stretch=1)
+
+        # ── Recent ───────────────────────────────────────────────────────────
+        layout.addWidget(_sep())
+        self._recent_section = _section_label("  RECENT")
+        layout.addWidget(self._recent_section)
+        self._recent_list = QListWidget()
+        self._recent_list.setObjectName("sidebarList")
+        self._recent_list.setFrameShape(QFrame.Shape.NoFrame)
+        self._recent_list.setSpacing(1)
+        self._recent_list.itemClicked.connect(self._on_item_clicked)
+        self._recent_list.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
+        self._recent_list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self._recent_list.customContextMenuRequested.connect(self._recent_context_menu)
+        layout.addWidget(self._recent_list)
 
         # ── Devices ──────────────────────────────────────────────────────────
         layout.addWidget(_sep())
@@ -106,15 +145,19 @@ class Sidebar(QWidget):
         self._volumes_list.setFrameShape(QFrame.Shape.NoFrame)
         self._volumes_list.setSpacing(1)
         self._volumes_list.itemClicked.connect(self._on_item_clicked)
-        # Devices only takes as much height as its content needs
-        self._volumes_list.setSizePolicy(
-            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum
-        )
+        self._volumes_list.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
         layout.addWidget(self._volumes_list)
 
         self._populate_places()
         self._load_bookmarks()
+        self._populate_recents()
         self._populate_volumes()
+
+        # Refresh trash size every 30 s
+        self._trash_timer = QTimer(self)
+        self._trash_timer.timeout.connect(self._refresh_trash_label)
+        self._trash_timer.start(30_000)
+        self._refresh_trash_label()
 
     # ── helpers ───────────────────────────────────────────────────────────────
 
@@ -129,9 +172,24 @@ class Sidebar(QWidget):
     def _populate_places(self):
         for label, path in PLACES:
             if Path(path).exists():
-                self._places_list.addItem(self._make_item(label, path, removable=False))
+                self._places_list.addItem(self._make_item(label, path))
 
-    # ── bookmarks (stored at end of places list) ──────────────────────────────
+    def _refresh_trash_label(self):
+        """Update or add the Trash entry with current size."""
+        # Find existing trash item
+        for i in range(self._places_list.count()):
+            item = self._places_list.item(i)
+            if item.data(_ROLE_PATH) == str(_TRASH):
+                sz = _trash_size()
+                label = f"Trash  {sz}" if sz else "Trash"
+                item.setText(f"  {label}")
+                return
+        # Not yet added — create it
+        sz = _trash_size()
+        label = f"Trash  {sz}" if sz else "Trash"
+        self._places_list.addItem(self._make_item(label, str(_TRASH)))
+
+    # ── bookmarks ─────────────────────────────────────────────────────────────
 
     def _load_bookmarks(self):
         if not _BOOKMARKS_FILE.exists():
@@ -152,15 +210,11 @@ class Sidebar(QWidget):
         for i in range(self._places_list.count()):
             item = self._places_list.item(i)
             if item.data(_ROLE_REMOVABLE):
-                data.append({
-                    "label": item.text().strip(),
-                    "path":  item.data(_ROLE_PATH),
-                })
+                data.append({"label": item.text().strip(), "path": item.data(_ROLE_PATH)})
         _BOOKMARKS_FILE.parent.mkdir(parents=True, exist_ok=True)
         _BOOKMARKS_FILE.write_text(json.dumps(data, indent=2))
 
     def _add_bookmark(self, path: str):
-        # avoid duplicates
         for i in range(self._places_list.count()):
             if self._places_list.item(i).data(_ROLE_PATH) == path:
                 return
@@ -170,15 +224,59 @@ class Sidebar(QWidget):
     def _places_context_menu(self, pos):
         item = self._places_list.itemAt(pos)
         if item is None or not item.data(_ROLE_REMOVABLE):
-            return   # no menu for fixed places
+            return
         menu = QMenu(self)
-        act = menu.addAction("Remove from Places")
-        act.triggered.connect(lambda: self._remove_bookmark(item))
+        menu.addAction("Remove from Places").triggered.connect(
+            lambda: self._remove_bookmark(item)
+        )
         menu.exec(self._places_list.mapToGlobal(pos))
 
     def _remove_bookmark(self, item: QListWidgetItem):
         self._places_list.takeItem(self._places_list.row(item))
         self._save_bookmarks()
+
+    # ── recents ───────────────────────────────────────────────────────────────
+
+    def _load_recents(self) -> list[str]:
+        if not _RECENTS_FILE.exists():
+            return []
+        try:
+            return json.loads(_RECENTS_FILE.read_text())
+        except Exception:
+            return []
+
+    def _save_recents(self, paths: list[str]):
+        _RECENTS_FILE.parent.mkdir(parents=True, exist_ok=True)
+        _RECENTS_FILE.write_text(json.dumps(paths, indent=2))
+
+    def _populate_recents(self):
+        self._recent_list.clear()
+        for path in self._load_recents():
+            p = Path(path)
+            if p.exists():
+                self._recent_list.addItem(self._make_item(p.name, path))
+        self._recent_section.setVisible(self._recent_list.count() > 0)
+        # Update max height
+        self._recent_list.setVisible(self._recent_list.count() > 0)
+
+    def push_recent(self, path: str):
+        """Call this whenever the user navigates to a directory."""
+        recents = self._load_recents()
+        if path in recents:
+            recents.remove(path)
+        recents.insert(0, path)
+        recents = recents[:_MAX_RECENTS]
+        self._save_recents(recents)
+        self._populate_recents()
+
+    def _recent_context_menu(self, pos):
+        menu = QMenu(self)
+        menu.addAction("Clear Recent").triggered.connect(self._clear_recents)
+        menu.exec(self._recent_list.mapToGlobal(pos))
+
+    def _clear_recents(self):
+        self._save_recents([])
+        self._populate_recents()
 
     # ── volumes ───────────────────────────────────────────────────────────────
 

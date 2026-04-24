@@ -23,6 +23,8 @@ class TabManager(QWidget):
     # mirrors FileBrowser signals
     navigated                = pyqtSignal(str)
     selection_changed        = pyqtSignal(list)
+    status_message           = pyqtSignal(str)
+    request_bulk_rename      = pyqtSignal(list)
     request_copy             = pyqtSignal()
     request_cut              = pyqtSignal()
     request_paste            = pyqtSignal()
@@ -93,6 +95,8 @@ class TabManager(QWidget):
     def _connect_browser(self, browser: FileBrowser):
         browser.navigated.connect(self._on_browser_navigated)
         browser.selection_changed.connect(self.selection_changed)
+        browser.status_message.connect(self.status_message)
+        browser.request_bulk_rename.connect(self.request_bulk_rename)
         browser.request_copy.connect(self.request_copy)
         browser.request_cut.connect(self.request_cut)
         browser.request_paste.connect(self.request_paste)
