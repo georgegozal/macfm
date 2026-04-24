@@ -129,8 +129,7 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence("Ctrl+Shift+Tab"), self, lambda: self._active_pane.prev_tab())
         QShortcut(QKeySequence("Ctrl+F"),         self, self._show_filter)
         QShortcut(QKeySequence("F3"),             self, self._toggle_dual_pane)
-        QShortcut(QKeySequence("Meta+`"),         self, self._toggle_terminal)  # Ctrl+` on macOS
-        QShortcut(QKeySequence("Ctrl+`"),         self, self._toggle_terminal)
+        QShortcut(QKeySequence("F4"),             self, self._toggle_terminal)
 
         self._on_navigated(self._tabs.current_path())
 
@@ -204,7 +203,7 @@ class MainWindow(QMainWindow):
         self._add_action(vm, "Filter…",           "Ctrl+F",  self._show_filter)
         vm.addSeparator()
         self._add_action(vm, "Dual Pane",         "F3",      self._toggle_dual_pane)
-        self._add_action(vm, "Terminal",          "Ctrl+`",  self._toggle_terminal)
+        self._add_action(vm, "Terminal",          "F4",      self._toggle_terminal)
         vm.addSeparator()
         self._add_action(vm, "Show Hidden Files", "Ctrl+H",  self._toolbar._btn_hidden.toggle)
         self._add_action(vm, "Refresh",           "F5",      lambda: self._active_pane.refresh())
@@ -277,21 +276,16 @@ class MainWindow(QMainWindow):
         if self._terminal.isVisible():
             self._hide_terminal()
         else:
+            cwd = self._active_pane.current_path()
+            self._terminal.open(cwd)
             self._terminal.show()
-            self._content_split.setSizes([500, 200])
-            self._terminal.change_dir(self._active_pane.current_path())
+            total = self._content_split.height()
+            self._content_split.setSizes([max(total - 220, 200), 220])
             self._terminal._view.setFocus()
 
     def _hide_terminal(self):
         self._terminal.hide()
         self._terminal._shutdown()
-        # Restart fresh next time
-        from ui.terminal_pane import TerminalPane
-        cwd = self._active_pane.current_path()
-        self._terminal = TerminalPane(cwd=cwd)
-        self._terminal.hide()
-        self._terminal.close_requested.connect(self._hide_terminal)
-        self._content_split.addWidget(self._terminal)
 
     # ── filter ────────────────────────────────────────────────────────────────
 
