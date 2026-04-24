@@ -134,7 +134,7 @@ class TerminalPane(QWidget):
             self._stream = pyte.ByteStream(self._screen)
 
         self._build_ui()
-        self._start_shell()
+        # Shell starts lazily on first open()
 
     def _build_ui(self):
         layout = QVBoxLayout(self)
@@ -264,9 +264,25 @@ class TerminalPane(QWidget):
 
     # ── public API ────────────────────────────────────────────────────────────
 
+    def open(self, cwd: str = None):
+        """Start (or restart) the shell, optionally in cwd."""
+        if self._process and self._process.poll() is None:
+            # Already running — just cd
+            if cwd:
+                self.change_dir(cwd)
+            return
+        self._shutdown()
+        if _PYTE:
+            self._screen = pyte.Screen(self._COLS, self._ROWS)
+            self._stream = pyte.ByteStream(self._screen)
+        self._view.clear()
+        if cwd:
+            self._cwd = cwd
+        self._start_shell()
+
     def change_dir(self, path: str):
-        """cd to path in the running shell."""
-        self._write(f"cd {shlex.quote(path)}\n".encode())
+        if self._master_fd is not None:
+            self._write(f"cd {shlex.quote(path)}\n".encode())
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
