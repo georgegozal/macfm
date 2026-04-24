@@ -515,4 +515,52 @@ QLabel#conflictInfoBox {{
     padding: 8px;
     min-width: 180px;
 }}
+
+/* ── filter bar ──────────────────────────────────────────── */
+QLineEdit#filterBar {{
+    background: {t['input_bg']};
+    border: none;
+    border-bottom: 1px solid {t['accent']};
+    color: {t['text']};
+    padding: 4px 8px;
+    font-size: 12px;
+}}
+
+/* ── terminal pane ───────────────────────────────────────── */
+QWidget#termBar {{
+    background: {t['bg2']};
+    border-top: 1px solid {t['border']};
+}}
+
+QLabel#termLabel {{
+    color: {t['text_secondary']};
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+}}
+
+QPushButton#termCloseBtn {{
+    color: {t['text_secondary']};
+    background: transparent;
+    border: none;
+    font-size: 11px;
+    padding: 0;
+}}
+
+QPushButton#termCloseBtn:hover {{
+    color: {t['text']};
+}}
+
+QPlainTextEdit#termView {{
+    background: {t['bg2']};
+    color: {t['text']};
+    border: none;
+    selection-background-color: {t['accent']};
+}}
+
+/* ── rename dialog hint ──────────────────────────────────── */
+QLabel#hintLabel {{
+    color: {t['text_secondary']};
+    font-size: 11px;
+}}
 """
