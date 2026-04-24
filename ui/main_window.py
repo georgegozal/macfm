@@ -71,6 +71,7 @@ class MainWindow(QMainWindow):
         self._terminal = TerminalPane(cwd=str(Path.home()))
         self._terminal.hide()
         self._terminal.close_requested.connect(self._hide_terminal)
+        self._terminal.cwd_changed.connect(self._on_terminal_cwd)
 
         # Content splitter (vertical: browsers on top, terminal on bottom)
         self._content_split = QSplitter(Qt.Orientation.Vertical)
@@ -282,6 +283,11 @@ class MainWindow(QMainWindow):
             total = self._content_split.height()
             self._content_split.setSizes([max(total - 220, 200), 220])
             self._terminal._view.setFocus()
+
+    def _on_terminal_cwd(self, path: str):
+        """Browser follows the terminal's current directory."""
+        if path != self._active_pane.current_path():
+            self._active_pane.navigate(path)
 
     def _hide_terminal(self):
         self._terminal.hide()
