@@ -5,7 +5,7 @@ import urllib.parse
 from pathlib import Path
 
 from PyQt6.QtCore import Qt, QObject, QThread, pyqtSignal
-from PyQt6.QtGui import QKeySequence, QShortcut, QAction
+from PyQt6.QtGui import QKeySequence, QShortcut, QAction, QPalette, QColor
 from PyQt6.QtWidgets import (
     QMainWindow, QSplitter, QMenu, QDialog,
     QInputDialog, QMessageBox, QApplication, QToolBar
@@ -192,9 +192,15 @@ class MainWindow(QMainWindow):
 
     def _apply_theme(self, key: str):
         self._current_theme_key = key
-        QApplication.instance().setStyleSheet(build_qss(THEMES[key]))
+        t = THEMES[key]
+        app = QApplication.instance()
+        app.setStyleSheet(build_qss(t))
+        palette = app.palette()
+        palette.setColor(QPalette.ColorRole.Highlight, QColor(t["list_selected"]))
+        palette.setColor(QPalette.ColorRole.HighlightedText, QColor("#ffffff"))
+        app.setPalette(palette)
         for act in self._theme_menu.actions():
-            act.setChecked(act.text() == THEMES[key]["name"])
+            act.setChecked(act.text() == t["name"])
 
     # ── nav / status ──────────────────────────────────────────────────────────
 
