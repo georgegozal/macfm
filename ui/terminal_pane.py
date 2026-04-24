@@ -2,11 +2,16 @@
 import fcntl
 import os
 import pty
+import re
 import shlex
 import signal
 import struct
 import termios
+import urllib.parse
 from pathlib import Path
+
+# OSC 7: shell emits this on every cd → we use it to sync the file browser
+_OSC7_RE = re.compile(rb"\x1b\]7;file://[^/\x07]*(/[^\x07]*)\x07")
 
 try:
     import pyte
@@ -194,6 +199,7 @@ class TerminalPane(QWidget):
     """Embedded PTY terminal pane with pyte VT100 + color rendering."""
 
     close_requested = pyqtSignal()
+    cwd_changed     = pyqtSignal(str)   # emitted when shell cd's
 
     _COLS = 200
     _ROWS = 24
@@ -294,6 +300,8 @@ class TerminalPane(QWidget):
             self._master_fd, QSocketNotifier.Type.Read, self
         )
         self._notifier.activated.connect(self._on_data)
+        # Inject OSC 7 hook after shell has initialised
+        QTimer.singleShot(600, self._inject_osc7_hook)
 
     def _set_winsize(self, cols: int, rows: int):
         if self._master_fd is None:
@@ -304,6 +312,30 @@ class TerminalPane(QWidget):
         except OSError:
             pass
 
+    def _inject_osc7_hook(self):
+        """Register a chpwd/PROMPT_COMMAND hook so the shell emits OSC 7 on cd."""
+        shell = Path(os.environ.get("SHELL", "")).name
+        if "zsh" in shell:
+            # chpwd fires after every cd in zsh; call it once to emit current dir
+            hook = (
+                b"function chpwd(){"
+                b'printf "\\033]7;file://$HOST$PWD\\007"'
+                b"};chpwd\n"
+            )
+        elif "fish" in shell:
+            hook = (
+                b"function __osc7 --on-variable PWD;"
+                b'printf "\\033]7;file://(hostname)$PWD\\007";'
+                b"end;__osc7\n"
+            )
+        else:  # bash / sh
+            hook = (
+                b"PROMPT_COMMAND="
+                b"'printf \"\\033]7;file://$HOSTNAME$PWD\\007\";'"
+                b'${PROMPT_COMMAND:+";$PROMPT_COMMAND"}\n'
+            )
+        self._write(hook)
+
     def _on_data(self):
         try:
             data = os.read(self._master_fd, 4096)
@@ -311,6 +343,18 @@ class TerminalPane(QWidget):
             if self._notifier:
                 self._notifier.setEnabled(False)
             return
+
+        # Parse OSC 7 CWD notifications before pyte sees them
+        for m in _OSC7_RE.finditer(data):
+            try:
+                path = urllib.parse.unquote(
+                    m.group(1).decode("utf-8", errors="replace")
+                )
+                if Path(path).is_dir():
+                    self.cwd_changed.emit(path)
+            except Exception:
+                pass
+
         if _PYTE and self._stream:
             self._stream.feed(data)
         else:
