@@ -46,16 +46,16 @@ def main():
 
     # macOS Open-With / default app: Finder sends openFile events after launch.
     # We intercept them by installing a QApplication file-open event handler.
-    from PyQt6.QtCore import QEvent
-    class _OpenHandler:
-        def eventFilter(self_, obj, event):          # noqa: N805
+    from PyQt6.QtCore import QEvent, QObject
+    class _OpenHandler(QObject):
+        def eventFilter(self, obj, event):
             if event.type() == QEvent.Type.FileOpen:
                 path = event.file()
                 if os.path.isdir(path):
                     window.navigate_to(path)
             return False
-    _handler = _OpenHandler()
-    app.installEventFilter(_handler)  # type: ignore[arg-type]
+    _handler = _OpenHandler(app)
+    app.installEventFilter(_handler)
 
     window.show()
     sys.exit(app.exec())
