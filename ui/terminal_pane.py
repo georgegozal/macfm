@@ -6,6 +6,7 @@ import re
 import shlex
 import signal
 import struct
+import tempfile
 import termios
 import urllib.parse
 from pathlib import Path
@@ -211,6 +212,7 @@ class TerminalPane(QWidget):
         self._master_fd   = None
         self._process     = None
         self._notifier    = None
+        self._tmpdir      = None
         self._render_pending = False
         self._rendered_history = 0
         self._screen = None
@@ -276,15 +278,90 @@ class TerminalPane(QWidget):
 
     # ── PTY lifecycle ─────────────────────────────────────────────────────────
 
+    def _make_env(self, shell: str) -> tuple[dict, str | None]:
+        """Build env with silent OSC 7 hooks. Returns (env, tmpdir_to_cleanup)."""
+        env = os.environ.copy()
+        env["TERM"]    = "xterm-256color"
+        env["COLUMNS"] = str(self._COLS)
+        env["LINES"]   = str(self._ROWS)
+
+        shell_name = Path(shell).name
+        tmpdir = None
+
+        if "zsh" in shell_name:
+            tmpdir = tempfile.mkdtemp(prefix="macfm_zdotdir_")
+            real_zdotdir = os.environ.get("ZDOTDIR", str(Path.home()))
+
+            osc7_fn = (
+                'function __macfm_osc7(){\n'
+                '  printf "\\033]7;file://${HOST:-$(hostname -s)}$PWD\\007"\n'
+                '}\n'
+                'autoload -Uz add-zsh-hook\n'
+                'add-zsh-hook chpwd __macfm_osc7\n'
+                '__macfm_osc7\n'
+            )
+
+            # Forward all the usual dot-files so user's config still loads
+            for name in (".zshenv", ".zprofile", ".zshrc", ".zlogin"):
+                real = Path(real_zdotdir) / name
+                wrapper = Path(tmpdir) / name
+                lines = []
+                if real.exists():
+                    lines.append(f'source {shlex.quote(str(real))}')
+                if name == ".zshrc":
+                    lines.append(osc7_fn)
+                if lines:
+                    wrapper.write_text("\n".join(lines) + "\n")
+
+            env["ZDOTDIR"] = tmpdir
+
+        elif "fish" in shell_name:
+            # fish: inject via XDG_CONFIG_HOME override with a conf.d snippet
+            tmpdir = tempfile.mkdtemp(prefix="macfm_fish_")
+            confd = Path(tmpdir) / "fish" / "conf.d"
+            confd.mkdir(parents=True)
+            (confd / "macfm_osc7.fish").write_text(
+                'function __macfm_osc7 --on-variable PWD\n'
+                '  printf "\\033]7;file://(hostname -s)$PWD\\007"\n'
+                'end\n'
+                '__macfm_osc7\n'
+            )
+            # Point fish at our config dir AND the real one via fish_user_paths hack
+            # Simpler: just set XDG_CONFIG_HOME so fish picks up conf.d
+            real_cfg = os.environ.get(
+                "XDG_CONFIG_HOME", str(Path.home() / ".config")
+            )
+            # Symlink real fish config so user settings still load
+            real_fish = Path(real_cfg) / "fish"
+            if real_fish.is_dir():
+                for child in real_fish.iterdir():
+                    if child.name != "conf.d":
+                        target = Path(tmpdir) / "fish" / child.name
+                        if not target.exists():
+                            os.symlink(child, target)
+                real_confd = real_fish / "conf.d"
+                if real_confd.is_dir():
+                    for child in real_confd.iterdir():
+                        target = confd / child.name
+                        if not target.exists():
+                            os.symlink(child, target)
+            env["XDG_CONFIG_HOME"] = tmpdir
+
+        else:  # bash / sh
+            osc7_cmd = 'printf "\\033]7;file://${HOSTNAME:-$(hostname -s)}$PWD\\007"'
+            existing = os.environ.get("PROMPT_COMMAND", "")
+            env["PROMPT_COMMAND"] = (
+                f"{osc7_cmd}; {existing}" if existing else osc7_cmd
+            )
+
+        return env, tmpdir
+
     def _start_shell(self):
         shell = os.environ.get("SHELL", "/bin/zsh")
         self._master_fd, slave_fd = pty.openpty()
         self._set_winsize(self._COLS, self._ROWS)
 
-        env = os.environ.copy()
-        env["TERM"] = "xterm-256color"
-        env["COLUMNS"] = str(self._COLS)
-        env["LINES"]   = str(self._ROWS)
+        env, self._tmpdir = self._make_env(shell)
 
         import subprocess
         self._process = subprocess.Popen(
@@ -300,8 +377,6 @@ class TerminalPane(QWidget):
             self._master_fd, QSocketNotifier.Type.Read, self
         )
         self._notifier.activated.connect(self._on_data)
-        # Inject OSC 7 hook after shell has initialised
-        QTimer.singleShot(600, self._inject_osc7_hook)
 
     def _set_winsize(self, cols: int, rows: int):
         if self._master_fd is None:
@@ -311,30 +386,6 @@ class TerminalPane(QWidget):
             fcntl.ioctl(self._master_fd, termios.TIOCSWINSZ, winsize)
         except OSError:
             pass
-
-    def _inject_osc7_hook(self):
-        """Register a chpwd/PROMPT_COMMAND hook so the shell emits OSC 7 on cd."""
-        shell = Path(os.environ.get("SHELL", "")).name
-        if "zsh" in shell:
-            # chpwd fires after every cd in zsh; call it once to emit current dir
-            hook = (
-                b"function chpwd(){"
-                b'printf "\\033]7;file://$HOST$PWD\\007"'
-                b"};chpwd\n"
-            )
-        elif "fish" in shell:
-            hook = (
-                b"function __osc7 --on-variable PWD;"
-                b'printf "\\033]7;file://(hostname)$PWD\\007";'
-                b"end;__osc7\n"
-            )
-        else:  # bash / sh
-            hook = (
-                b"PROMPT_COMMAND="
-                b"'printf \"\\033]7;file://$HOSTNAME$PWD\\007\";'"
-                b'${PROMPT_COMMAND:+";$PROMPT_COMMAND"}\n'
-            )
-        self._write(hook)
 
     def _on_data(self):
         try:
@@ -390,6 +441,7 @@ class TerminalPane(QWidget):
         screen = self._screen
         cx, cy = screen.cursor.x, screen.cursor.y
         vbar = self._view.verticalScrollBar()
+        # Remember whether user scrolled up; if so, don't force-scroll to cursor
         at_bottom = vbar.value() >= vbar.maximum() - 4
 
         # Append new history rows (don't re-render old ones)
@@ -427,8 +479,17 @@ class TerminalPane(QWidget):
             last.removeSelectedText()
             last.deletePreviousChar()
 
-        if at_bottom:
-            vbar.setValue(vbar.maximum())
+        # Always scroll to show the cursor line; respect manual scroll-up
+        if at_bottom or vbar.maximum() == 0:
+            # Move Qt cursor to the cursor line so ensureCursorVisible works
+            cursor_block = doc.findBlockByNumber(self._rendered_history + cy)
+            if cursor_block.isValid():
+                tc = QTextCursor(cursor_block)
+                tc.movePosition(QTextCursor.MoveOperation.EndOfBlock)
+                self._view.setTextCursor(tc)
+                self._view.ensureCursorVisible()
+            else:
+                vbar.setValue(vbar.maximum())
 
     def _render_row(self, cursor: QTextCursor, row: object,
                     cursor_x: int, cols: int):
@@ -514,6 +575,13 @@ class TerminalPane(QWidget):
             except OSError:
                 pass
             self._master_fd = None
+        if self._tmpdir:
+            import shutil
+            try:
+                shutil.rmtree(self._tmpdir, ignore_errors=True)
+            except Exception:
+                pass
+            self._tmpdir = None
 
     def closeEvent(self, event):
         self._shutdown()
