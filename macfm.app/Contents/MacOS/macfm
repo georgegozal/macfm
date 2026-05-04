@@ -1,3 +1,9 @@
 #!/usr/bin/env bash
 # macfm launcher — started by Finder or double-click
-exec "/Users/keytype/Desktop/test/macfm/.venv/bin/python3" "/Users/keytype/Desktop/test/macfm/main.py" "$@"
+# cd to source dir so Python can resolve 'from ui.xxx import ...'
+PYTHON="/Users/keytype/Desktop/test/macfm/.venv/bin/python3"
+SRC="/Users/keytype/Desktop/test/macfm"
+
+cd "$SRC"
+export PYTHONPATH="$SRC:${PYTHONPATH:-}"
+exec "$PYTHON" "$SRC/main.py" "$@"
