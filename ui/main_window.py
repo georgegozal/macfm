@@ -41,10 +41,11 @@ class _MountWorker(QObject):
 
 
 class MainWindow(QMainWindow):
-    def __init__(self):
+    def __init__(self, start_path: str | None = None):
         super().__init__()
         self.setWindowTitle("macfm")
         self.resize(1200, 720)
+        self._start_path = start_path
 
         self._clipboard: list[str] = []
         self._clipboard_mode: str = "copy"
@@ -133,6 +134,19 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence("F4"),             self, self._toggle_terminal)
 
         self._on_navigated(self._tabs.current_path())
+
+        # If launched with a folder argument (CLI or Finder "Open With"), navigate to it
+        if self._start_path:
+            from PyQt6.QtCore import QTimer
+            QTimer.singleShot(0, lambda: self.navigate_to(self._start_path))
+
+    # ── public API ────────────────────────────────────────────────────────────
+
+    def navigate_to(self, path: str):
+        """Navigate the active pane to *path* (called from CLI arg or Finder open-file event)."""
+        self._active_pane.navigate(path)
+        self.raise_()
+        self.activateWindow()
 
     # ── pane wiring ───────────────────────────────────────────────────────────
 

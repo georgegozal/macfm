@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# macfm launcher — started by Finder or double-click
+exec "/Users/keytype/Desktop/test/macfm/.venv/bin/python3" "/Users/keytype/Desktop/test/macfm/main.py" "$@"
