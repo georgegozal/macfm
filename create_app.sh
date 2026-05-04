@@ -31,6 +31,9 @@ LAUNCHER="$APP_BUNDLE/Contents/MacOS/${APP_NAME}"
 cat > "$LAUNCHER" <<LAUNCHER
 #!/usr/bin/env bash
 # macfm launcher — started by Finder or double-click
+# cd to source dir so Python can resolve 'from ui.xxx import ...'
+cd "$SCRIPT_DIR"
+export PYTHONPATH="$SCRIPT_DIR:\${PYTHONPATH:-}"
 exec "$PYTHON" "$SCRIPT_DIR/main.py" "\$@"
 LAUNCHER
 chmod +x "$LAUNCHER"
@@ -75,6 +78,9 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<PLIST
 </dict>
 </plist>
 PLIST
+
+# ── Strip quarantine flag (macOS adds it to moved/copied items) ──────────────
+xattr -cr "$APP_BUNDLE" 2>/dev/null || true
 
 # ── Re-register with Launch Services ────────────────────────────────────────
 # lsregister teaches Finder about the new bundle so "Open With" appears immediately.
