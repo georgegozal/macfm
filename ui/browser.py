@@ -3,11 +3,12 @@ import fnmatch
 import hashlib
 import os
 import shlex
+import sys
 from pathlib import Path
 
 from PyQt6.QtCore import (
     Qt, QDir, QModelIndex, pyqtSignal, QPoint,
-    QSortFilterProxyModel,
+    QSortFilterProxyModel, QTimer,
 )
 from PyQt6.QtGui import QFileSystemModel, QColor, QKeyEvent
 from PyQt6.QtWidgets import (
@@ -151,12 +152,19 @@ class FileBrowser(QWidget):
         self._history: list[str] = []
         self._history_pos: int = -1
         self._current_path: str = str(Path.home())
+        self._listing_retry = QTimer(self)
+        self._listing_retry.setSingleShot(True)
+        self._listing_retry.timeout.connect(self._retry_listing_if_empty)
 
         self._model = QFileSystemModel()
+        self._model.setOption(
+            QFileSystemModel.Option.DontUseCustomDirectoryIcons, True
+        )
         self._model.setRootPath("/")
         self._model.setFilter(
             QDir.Filter.AllDirs | QDir.Filter.Files | QDir.Filter.NoDotAndDotDot
         )
+        self._model.directoryLoaded.connect(self._on_directory_loaded)
 
         self._proxy = _FileProxy(self)
         self._proxy.setSourceModel(self._model)
@@ -271,9 +279,7 @@ class FileBrowser(QWidget):
         return list(dict.fromkeys(paths))
 
     def refresh(self):
-        src_idx = self._model.index(self._current_path)
-        self._icon_view.setRootIndex(self._proxy.mapFromSource(src_idx))
-        self._detail_view.setRootIndex(self._proxy.mapFromSource(src_idx))
+        self._set_root_index()
         self._update_gitignore()
         self._update_max_size()
 
@@ -526,11 +532,12 @@ class FileBrowser(QWidget):
         p = Path(path)
         if not p.is_dir():
             return
-        self._current_path = str(p)
-        src_idx = self._model.index(self._current_path)
-        proxy_idx = self._proxy.mapFromSource(src_idx)
-        self._icon_view.setRootIndex(proxy_idx)
-        self._detail_view.setRootIndex(proxy_idx)
+        try:
+            self._current_path = os.path.realpath(str(p))
+        except OSError:
+            self._current_path = str(p)
+        self._set_root_index()
+        self._schedule_listing_retry()
 
         self._update_gitignore()
         self._update_max_size()
@@ -560,3 +567,45 @@ class FileBrowser(QWidget):
 
     def _active_view(self):
         return self._icon_view if self._stack.currentIndex() == 0 else self._detail_view
+
+    def _set_root_index(self):
+        """Point views at current path; setRootPath ensures removable volumes load."""
+        src_idx = self._model.setRootPath(self._current_path)
+        while self._model.canFetchMore(src_idx):
+            self._model.fetchMore(src_idx)
+        proxy_idx = self._proxy.mapFromSource(src_idx)
+        self._icon_view.setRootIndex(proxy_idx)
+        self._detail_view.setRootIndex(proxy_idx)
+        self._icon_view.scheduleDelayedItemsLayout()
+        self._detail_view.viewport().update()
+
+    def _on_directory_loaded(self, path: str):
+        if self._same_path(path, self._current_path):
+            self._set_root_index()
+            self._update_gitignore()
+            self._update_max_size()
+
+    def _schedule_listing_retry(self):
+        self._listing_retry.start(400)
+
+    def _retry_listing_if_empty(self):
+        if self._model.rowCount(self._model.index(self._current_path)) > 0:
+            return
+        try:
+            has_entries = any(os.scandir(self._current_path))
+        except OSError:
+            return
+        if not has_entries:
+            return
+        # QFileSystemModel can lag on removable volumes — force a rescan.
+        self._model.setRootPath("")
+        self._set_root_index()
+        self._listing_retry.start(1200)
+
+    @staticmethod
+    def _same_path(a: str, b: str) -> bool:
+        a = os.path.normpath(a)
+        b = os.path.normpath(b)
+        if sys.platform == "darwin":
+            return a.lower() == b.lower()
+        return a == b
