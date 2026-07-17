@@ -3,8 +3,15 @@ __pycache__/
 *.pyo
 .DS_Store
 *.egg-info/
+
+# Release / local app bundles
 dist/
-build/
+*.app
+
+# build/: source icon only — npm run build:icon generates the rest
+build/*
+!build/icon.png
+
 .venv/
 venv/
 env/

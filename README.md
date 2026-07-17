@@ -122,6 +122,30 @@ python3 -m venv .venv
 .venv/bin/python3 main.py
 ```
 
+### Build macOS app (like LinBar)
+
+From the repo root:
+
+```bash
+cd macfm
+npm run dist:dir          # → dist/mac/macfm.app
+cp -R dist/mac/macfm.app /Applications/
+```
+
+Or build a `.dmg` installer:
+
+```bash
+npm run dist              # → dist/macfm-1.0.0.dmg + dist/mac/macfm.app
+```
+
+For local dev without packaging:
+
+```bash
+bash create_app.sh        # → macfm.app in repo root (uses local .venv)
+```
+
+Icon: `build/icon.png` → `npm run build:icon` → `build/icon.icns`
+
 ---
 
 ## Project Structure

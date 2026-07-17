@@ -1,0 +1,12 @@
+{
+  "name": "macfm",
+  "productName": "macfm",
+  "version": "1.0.0",
+  "description": "Lightweight keyboard-friendly file manager for macOS and Linux",
+  "private": true,
+  "scripts": {
+    "build:icon": "bash scripts/build_icon.sh",
+    "dist:dir": "bash scripts/dist.sh --dir",
+    "dist": "bash scripts/dist.sh"
+  }
+}
