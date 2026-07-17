@@ -21,6 +21,16 @@ echo "Building ${APP_NAME}.app ..."
 echo "  Python:  $PYTHON"
 echo "  Source:  $SCRIPT_DIR"
 
+# ── Icon ─────────────────────────────────────────────────────────────────────
+if [[ -f "$SCRIPT_DIR/build/icon.icns" ]]; then
+  ICON_FILE="$SCRIPT_DIR/build/icon.icns"
+elif [[ -f "$SCRIPT_DIR/build/icon.png" ]]; then
+  bash "$SCRIPT_DIR/scripts/build_icon.sh"
+  ICON_FILE="$SCRIPT_DIR/build/icon.icns"
+else
+  ICON_FILE=""
+fi
+
 # ── Create bundle structure ──────────────────────────────────────────────────
 rm -rf "$APP_BUNDLE"
 mkdir -p "$APP_BUNDLE/Contents/MacOS"
@@ -37,6 +47,10 @@ export PYTHONPATH="$SCRIPT_DIR:\${PYTHONPATH:-}"
 exec "$PYTHON" "$SCRIPT_DIR/main.py" "\$@"
 LAUNCHER
 chmod +x "$LAUNCHER"
+
+if [[ -n "$ICON_FILE" && -f "$ICON_FILE" ]]; then
+  cp "$ICON_FILE" "$APP_BUNDLE/Contents/Resources/icon.icns"
+fi
 
 # ── Info.plist ───────────────────────────────────────────────────────────────
 # CFBundleDocumentTypes with public.folder makes macfm appear in
@@ -55,6 +69,7 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<PLIST
   <key>CFBundlePackageType</key>      <string>APPL</string>
   <key>CFBundleSignature</key>        <string>????</string>
   <key>CFBundleExecutable</key>       <string>${APP_NAME}</string>
+  <key>CFBundleIconFile</key>         <string>icon</string>
   <key>LSMinimumSystemVersion</key>   <string>12.0</string>
   <key>NSHighResolutionCapable</key>  <true/>
 

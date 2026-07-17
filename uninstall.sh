@@ -16,12 +16,20 @@ error() { echo -e "${RED}[macfm] ERROR:${NC} $*" >&2; exit 1; }
 [[ -d "$INSTALL_DIR" ]] || error "macfm does not appear to be installed (expected $INSTALL_DIR)."
 
 read -r -p "Remove macfm from $INSTALL_DIR? [y/N] " confirm
-[[ "${confirm,,}" == "y" ]] || { echo "Aborted."; exit 0; }
+case "$confirm" in
+  [yY]|[yY][eE][sS]) ;;
+  *) echo "Aborted."; exit 0 ;;
+esac
 
 rm -rf "$INSTALL_DIR"
 info "Removed $INSTALL_DIR"
 
 [[ -f "$LAUNCHER" ]] && { rm -f "$LAUNCHER"; info "Removed $LAUNCHER"; }
+
+if [[ "$(uname -s)" == "Darwin" && -d "/Applications/macfm.app" ]]; then
+  rm -rf "/Applications/macfm.app"
+  info "Removed /Applications/macfm.app"
+fi
 [[ -f "$DESKTOP_FILE" ]] && {
   rm -f "$DESKTOP_FILE"
   info "Removed $DESKTOP_FILE"
