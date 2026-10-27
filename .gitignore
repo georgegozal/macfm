@@ -1,3 +1,5 @@
+Screenshot_*.jpg
+
 __pycache__/
 *.pyc
 *.pyo

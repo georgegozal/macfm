@@ -1,12 +1,19 @@
 # macfm
 
+[![Stars](https://img.shields.io/github/stars/georgegozal/macfm?style=flat-square)](https://github.com/georgegozal/macfm/stargazers)
+[![Forks](https://img.shields.io/github/forks/georgegozal/macfm?style=flat-square)](https://github.com/georgegozal/macfm/network/members)
+[![License: AGPL-3.0](https://img.shields.io/github/license/georgegozal/macfm?style=flat-square)](LICENSE)
+[![Python](https://img.shields.io/badge/python-3.10+-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
+[![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Linux-lightgrey?style=flat-square)](https://github.com/georgegozal/macfm)
+[![Contributing](https://img.shields.io/badge/contributing-guide-7c3aed?style=flat-square)](CONTRIBUTING.md)
+
 A lightweight, keyboard-friendly file manager for macOS and Linux — inspired by Linux file managers like Thunar and PCManFM.
 
 Built with Python + PyQt6.
 
-![macfm screenshot](docs/screenshot.png)
+**Contents:** [Features](#features) · [Install](#install) · [Structure](#project-structure) · [Roadmap](#roadmap) · [Contributing](#contributing) · [Support](#support) · [License](#license)
 
----
+![macfm screenshot](assets/screenshot.png)
 
 ## Features
 
@@ -191,7 +198,17 @@ main.py
 
 **IPC between widgets:** PyQt6 signals/slots. `FileBrowser` emits signals (`request_copy`, `request_delete`, etc.) that `MainWindow` connects to the actual operations in `core/fs.py`. `TabManager` proxies these signals so `MainWindow` always receives events from the active tab without knowing about tab internals.
 
----
+## Contributing
+
+Fork the repo, work on a branch, and open a pull request against [georgegozal/macfm](https://github.com/georgegozal/macfm). See [CONTRIBUTING.md](CONTRIBUTING.md) for setup and commit conventions.
+
+## Support
+
+macfm is **free software** ([AGPL-3.0](LICENSE)). You can use, study, modify, and share it under that license — no payment required.
+
+If the app saves you time, optional tips help fund maintenance and new features. Tips do not unlock extra features or a “pro” edition.
+
+[![Buy Me A Coffee](https://img.shields.io/badge/Buy%20Me%20A%20Coffee-support-FFDD00?style=flat-square&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/georgegozal)
 
 ## Roadmap
 
@@ -205,8 +222,6 @@ main.py
 - [ ] Bookmarks management (drag to sidebar)
 - [ ] Persist theme preference to disk
 
----
-
 ## License
 
-[GNU Affero General Public License v3.0](LICENSE)
+macfm is free software released under the **GNU Affero General Public License v3.0 (AGPL-3.0)**. See [LICENSE](LICENSE) for the full text.
