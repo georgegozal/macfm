@@ -146,6 +146,7 @@ class FileBrowser(QWidget):
     request_new_file         = pyqtSignal()
     request_open_terminal    = pyqtSignal()
     request_open_in_new_tab  = pyqtSignal(str)
+    request_paste_into       = pyqtSignal(str)   # folder to paste into
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -354,14 +355,17 @@ class FileBrowser(QWidget):
     # ── context menu ─────────────────────────────────────────────────────────
 
     def _show_context_menu(self, global_pos: QPoint):
-        sel = self.selected_paths()
         menu = QMenu(self)
         menu.setObjectName("contextMenu")
+        self._show_context_menu_into(menu)
+        menu.exec(global_pos)
+
+    def _show_context_menu_into(self, menu: QMenu):
+        sel = self.selected_paths()
         if sel:
             self._build_file_menu(menu, sel)
         else:
             self._build_empty_menu(menu)
-        menu.exec(global_pos)
 
     def _build_file_menu(self, menu: QMenu, sel: list[str]):
         single = len(sel) == 1
@@ -396,6 +400,9 @@ class FileBrowser(QWidget):
         menu.addAction("Copy",  self.request_copy)
         menu.addAction("Cut",   self.request_cut)
         menu.addAction("Paste", self.request_paste)
+        if is_dir:
+            menu.addAction("Paste Into Folder",
+                           lambda: self.request_paste_into.emit(sel[0]))
 
         menu.addSeparator()
 
@@ -538,6 +545,9 @@ class FileBrowser(QWidget):
             self._current_path = str(p)
         self._set_root_index()
         self._schedule_listing_retry()
+        # The old folder's selection must not follow us into the new one.
+        self._icon_view.clearSelection()
+        self._detail_view.clearSelection()
 
         self._update_gitignore()
         self._update_max_size()

@@ -146,6 +146,7 @@ class MainWindow(QMainWindow):
         pane.request_new_file.connect(self._new_file)
         pane.request_open_terminal.connect(self._open_terminal)
         pane.request_open_in_new_tab.connect(pane.new_tab)
+        pane.request_paste_into.connect(self._paste_into)
         # New signals from FileBrowser (forwarded through TabManager)
         pane.status_message.connect(self._statusbar.show_message)
         pane.request_bulk_rename.connect(self._bulk_rename)
@@ -387,18 +388,26 @@ class MainWindow(QMainWindow):
             self._statusbar.show_message(f"{len(sel)} item(s) cut")
 
     def _paste(self):
+        """Paste into the folder being shown (Ctrl+V, Edit ▸ Paste)."""
+        self._paste_into(self._active_pane.current_path())
+
+    def _paste_into(self, dest: str):
         if self._clipboard.is_empty():
+            self._statusbar.show_message("Nothing to paste: copy or cut something first")
             return
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         try:
-            result = self._clipboard.paste(
-                self._active_pane.current_path(), self._ask_conflict
-            )
+            result = self._clipboard.paste(dest, self._ask_conflict)
         finally:
             QApplication.restoreOverrideCursor()
         self._active_pane.refresh()
 
-        msg = f"{len(result.done)} item(s) pasted"
+        if result.already_there and not (result.done or result.skipped or result.failed):
+            self._statusbar.show_message(
+                f"Already in this folder: nothing to move ({Path(dest).name or dest})"
+            )
+            return
+        msg = f"{len(result.done)} item(s) pasted into {Path(dest).name or dest}"
         if result.skipped:
             msg += f", {len(result.skipped)} skipped"
         if result.failed:
