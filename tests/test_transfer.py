@@ -256,3 +256,42 @@ def test_keep_both_names_by_the_pasted_item_not_the_existing_one(tmp_path):
     cb.paste(str(tmp_path / "b"), answer("keep_both"))
 
     assert (tmp_path / "b" / "data copy.json").read_text() == "file"
+
+
+def fail_first_rename(monkeypatch, *, of=None, onto=None):
+    """Make the OS refuse one rename, as with a busy or locked item."""
+    import os
+    real_rename = os.rename
+    state = {"armed": True}
+
+    def rename(a, b, *args, **kwargs):
+        if state["armed"] and (
+            (of is not None and Path(a) == of) or (onto is not None and Path(b) == onto)
+        ):
+            state["armed"] = False
+            raise OSError(16, "Device or resource busy")
+        return real_rename(a, b, *args, **kwargs)
+
+    monkeypatch.setattr(os, "rename", rename)
+
+
+@pytest.mark.parametrize("mode", ["copy", "cut"])
+@pytest.mark.parametrize("stuck", ["existing item can't be moved aside", "new item can't take its place"])
+def test_replace_that_fails_mid_swap_leaves_everything_as_it_was(tmp_path, monkeypatch, mode, stuck):
+    src = make(tmp_path / "a" / "f.txt", "new")
+    existing = make(tmp_path / "b" / "f.txt", "old")
+    if stuck == "existing item can't be moved aside":
+        fail_first_rename(monkeypatch, of=existing)
+    else:
+        fail_first_rename(monkeypatch, onto=existing)
+
+    cb = Clipboard()
+    getattr(cb, mode)([str(src)])
+    result = cb.paste(str(tmp_path / "b"), answer("replace"))
+
+    assert src.read_text() == "new"
+    assert existing.read_text() == "old"
+    assert sorted(p.name for p in (tmp_path / "a").iterdir()) == ["f.txt"]
+    assert sorted(p.name for p in (tmp_path / "b").iterdir()) == ["f.txt"]
+    assert [s for s, _ in result.failed] == [str(src)]
+    assert not cb.is_empty()
