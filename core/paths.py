@@ -29,8 +29,10 @@ def app_data_dir(platform: str = sys.platform,
 def migrate_legacy_data_dir(platform: str, home: Path, data_dir: Path) -> None:
     """Older versions wrote to ~/Library/Application Support/macfm on every OS.
 
-    Off macOS, move those files into *data_dir* (settings already there win),
-    then remove the old folders if nothing else lives in them.
+    Off macOS, move those files into *data_dir*, then remove the old folders
+    if nothing else lives in them. Nothing is deleted: when both folders hold
+    the same file, the newer copy goes to *data_dir* and the older one stays
+    in the old folder.
     """
     if platform == "darwin":
         return
@@ -43,8 +45,11 @@ def migrate_legacy_data_dir(platform: str, home: Path, data_dir: Path) -> None:
     for item in legacy.iterdir():
         target = data_dir / item.name
         if target.exists():
-            if item.is_file():
-                item.unlink()            # superseded by the newer copy
+            if item.is_file() and target.is_file() and _mtime(item) > _mtime(target):
+                swap = legacy / f".{item.name}.macfm-swap"
+                shutil.move(str(target), str(swap))
+                shutil.move(str(item), str(target))
+                shutil.move(str(swap), str(item))
         else:
             shutil.move(str(item), str(target))
     for folder in (legacy, support, library):
@@ -52,6 +57,10 @@ def migrate_legacy_data_dir(platform: str, home: Path, data_dir: Path) -> None:
             folder.rmdir()               # only succeeds when empty
         except OSError:
             break
+
+
+def _mtime(path: Path) -> float:
+    return path.stat().st_mtime
 
 
 DATA_DIR = app_data_dir()

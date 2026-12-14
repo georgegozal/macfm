@@ -41,19 +41,38 @@ def test_linux_moves_settings_from_the_old_macos_style_folder(tmp_path):
     assert not (tmp_path / "Library").exists()
 
 
-def test_migration_keeps_newer_settings_and_unrelated_library_files(tmp_path):
+def _both_have_recents(tmp_path, legacy_text, new_text, legacy_is_newer):
+    import os
     old = tmp_path / "Library" / "Application Support" / "macfm"
     old.mkdir(parents=True)
-    (old / "recents.json").write_text("old")
+    (old / "recents.json").write_text(legacy_text)
     (tmp_path / "Library" / "Application Support" / "other-app").mkdir()
     new = tmp_path / ".config" / "macfm"
     new.mkdir(parents=True)
-    (new / "recents.json").write_text("new")
+    (new / "recents.json").write_text(new_text)
+    older, newer = (new, old) if legacy_is_newer else (old, new)
+    os.utime(older / "recents.json", (1_000_000, 1_000_000))
+    os.utime(newer / "recents.json", (2_000_000, 2_000_000))
+    return old, new
+
+
+def test_migration_never_deletes_settings_when_the_new_copy_is_newer(tmp_path):
+    old, new = _both_have_recents(tmp_path, "legacy", "current", legacy_is_newer=False)
 
     migrate_legacy_data_dir("linux", tmp_path, new)
 
-    assert (new / "recents.json").read_text() == "new"
+    assert (new / "recents.json").read_text() == "current"
+    assert (old / "recents.json").read_text() == "legacy"
     assert (tmp_path / "Library" / "Application Support" / "other-app").is_dir()
+
+
+def test_migration_brings_over_a_newer_legacy_copy_and_keeps_the_older_one(tmp_path):
+    old, new = _both_have_recents(tmp_path, "legacy", "current", legacy_is_newer=True)
+
+    migrate_legacy_data_dir("linux", tmp_path, new)
+
+    assert (new / "recents.json").read_text() == "legacy"
+    assert (old / "recents.json").read_text() == "current"
 
 
 def test_migration_does_nothing_on_macos(tmp_path):
