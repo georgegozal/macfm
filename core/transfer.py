@@ -130,17 +130,26 @@ def _replace(src: Path, dst: Path, mode: str) -> None:
     except Exception:
         _remove(incoming)
         raise
-    os.rename(dst, outgoing)
+    try:
+        os.rename(dst, outgoing)
+    except Exception:
+        _undo_incoming(src, incoming, mode)
+        raise
     try:
         os.rename(incoming, dst)
     except Exception:
         os.rename(outgoing, dst)
-        if mode == "cut":
-            shutil.move(str(incoming), str(src))
-        else:
-            _remove(incoming)
+        _undo_incoming(src, incoming, mode)
         raise
     _remove(outgoing)
+
+
+def _undo_incoming(src: Path, incoming: Path, mode: str) -> None:
+    """Put a half-finished replace back: a cut item returns to where it came from."""
+    if mode == "cut":
+        shutil.move(str(incoming), str(src))
+    else:
+        _remove(incoming)
 
 
 def _remove(path: Path) -> None:
