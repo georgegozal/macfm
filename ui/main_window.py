@@ -22,6 +22,7 @@ from ui.rename_dialog    import RenameDialog
 from ui.terminal_pane    import TerminalPane
 from core import fs
 from core.transfer import Choice, Clipboard, Conflict
+from core.trash import system_trash
 
 
 class _MountWorker(QObject):
@@ -448,7 +449,7 @@ class MainWindow(QMainWindow):
         )
         if reply == QMessageBox.StandardButton.Yes:
             try:
-                fs.move_to_trash(sel)
+                system_trash().put(sel)
             except Exception as e:
                 QMessageBox.warning(self, "Delete error", str(e))
             self._active_pane.refresh()
