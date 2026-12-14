@@ -5,6 +5,9 @@ from PyQt6.QtWidgets import QApplication
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QPalette, QColor
 
+from pathlib import Path
+
+from core.paths import DATA_DIR, migrate_legacy_data_dir
 from ui.main_window import MainWindow
 from ui.themes import THEMES, build_qss
 
@@ -28,6 +31,11 @@ def main():
     # Force Fusion style so QSS stylesheets fully apply on macOS
     # (native Aqua style ignores many QSS rules, especially background colors)
     app.setStyle("Fusion")
+
+    try:
+        migrate_legacy_data_dir(sys.platform, Path.home(), DATA_DIR)
+    except OSError:
+        pass  # settings are a convenience; never block startup
 
     app.setStyleSheet(build_qss(THEMES[DEFAULT_THEME]))
     apply_palette(app, DEFAULT_THEME)

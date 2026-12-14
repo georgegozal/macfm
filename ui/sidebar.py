@@ -10,15 +10,12 @@ from PyQt6.QtWidgets import (
 )
 
 from core.fs import list_volumes, human_size
+from core.paths import DATA_DIR
 from core.trash import system_trash
 
 
-_BOOKMARKS_FILE = (
-    Path.home() / "Library" / "Application Support" / "macfm" / "bookmarks.json"
-)
-_RECENTS_FILE = (
-    Path.home() / "Library" / "Application Support" / "macfm" / "recents.json"
-)
+_BOOKMARKS_FILE = DATA_DIR / "bookmarks.json"
+_RECENTS_FILE = DATA_DIR / "recents.json"
 _MAX_RECENTS = 10
 _TRASH = system_trash().files_dir
 
