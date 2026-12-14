@@ -21,7 +21,7 @@ from ui.network_dialog   import NetworkConnectDialog
 from ui.rename_dialog    import RenameDialog
 from ui.terminal_pane    import TerminalPane
 from core import fs
-from core.transfer import Clipboard, Conflict
+from core.transfer import Choice, Clipboard, Conflict
 
 
 class _MountWorker(QObject):
@@ -424,7 +424,7 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, "Some items could not be pasted", "\n".join(lines))
         self._statusbar.show_message(msg)
 
-    def _ask_conflict(self, conflict: Conflict) -> tuple[str, bool]:
+    def _ask_conflict(self, conflict: Conflict) -> tuple[Choice, bool]:
         QApplication.restoreOverrideCursor()
         try:
             dlg = ConflictDialog(conflict.source, conflict.destination, self)

@@ -7,7 +7,9 @@ import os
 import shutil
 import uuid
 from dataclasses import dataclass, field
+from enum import Enum
 from pathlib import Path
+from typing import Callable
 
 
 @dataclass(frozen=True)
@@ -17,8 +19,21 @@ class Conflict:
     destination: str
 
 
-# What a resolver may answer, with whether to reuse it for later conflicts.
-SKIP, REPLACE, KEEP_BOTH = "skip", "replace", "keep_both"
+class Choice(Enum):
+    """What to do with one conflict."""
+    SKIP = "skip"
+    REPLACE = "replace"
+    KEEP_BOTH = "keep_both"
+
+
+# Answers a conflict with (choice, apply_to_all): apply_to_all reuses the
+# choice for every later conflict in the same paste.
+Resolver = Callable[[Conflict], tuple[Choice, bool]]
+
+
+class _Mode(Enum):
+    COPY = "copy"
+    CUT = "cut"
 
 
 @dataclass
@@ -31,27 +46,26 @@ class TransferResult:
 class Clipboard:
     def __init__(self) -> None:
         self._paths: list[str] = []
-        self._mode = "copy"
+        self._mode = _Mode.COPY
 
     def copy(self, paths: list[str]) -> None:
-        self._paths, self._mode = list(paths), "copy"
+        self._paths, self._mode = list(paths), _Mode.COPY
 
     def cut(self, paths: list[str]) -> None:
-        self._paths, self._mode = list(paths), "cut"
+        self._paths, self._mode = list(paths), _Mode.CUT
 
     def is_empty(self) -> bool:
         return not self._paths
 
-    def paste(self, dest_dir: str, resolver) -> TransferResult:
+    def paste(self, dest_dir: str, resolver: Resolver) -> TransferResult:
         """Copy or move every clipboard item into *dest_dir*.
 
-        *resolver(Conflict) -> (choice, apply_to_all)* is called when an item
-        with the same name already exists; choice is SKIP, REPLACE or KEEP_BOTH.
+        *resolver* is called when an item with the same name already exists.
         Failures don't stop the batch. After a cut, only items that were not
         moved (failures, same-folder no-ops) stay on the clipboard.
         """
         result = TransferResult()
-        remembered: str | None = None
+        remembered: Choice | None = None
         unmoved: list[str] = []
         dest = Path(dest_dir)
 
@@ -61,10 +75,10 @@ class Clipboard:
             try:
                 _check_pasteable(source, dest)
                 if source.parent.resolve() == dest.resolve():
-                    if self._mode == "cut":
+                    if self._mode is _Mode.CUT:
                         unmoved.append(src)          # already here: nothing to do
                         continue
-                    choice = KEEP_BOTH               # Finder: duplicate as "name copy"
+                    choice = Choice.KEEP_BOTH               # Finder: duplicate as "name copy"
                 elif _exists(dst):
                     choice = remembered
                     if choice is None:
@@ -74,12 +88,12 @@ class Clipboard:
                 else:
                     choice = None
 
-                if choice == SKIP:
+                if choice is Choice.SKIP:
                     result.skipped.append(src)
                     continue
-                if choice == KEEP_BOTH:
+                if choice is Choice.KEEP_BOTH:
                     dst = unique_copy_path(dst, is_dir=source.is_dir())
-                if choice == REPLACE:
+                if choice is Choice.REPLACE:
                     _replace(source, dst, self._mode)
                 else:
                     _transfer(source, dst, self._mode)
@@ -89,7 +103,7 @@ class Clipboard:
                 continue
             result.done.append(str(dst))
 
-        if self._mode == "cut":
+        if self._mode is _Mode.CUT:
             self._paths = unmoved
         return result
 
@@ -111,8 +125,8 @@ def _exists(path: Path) -> bool:
     return path.exists() or path.is_symlink()
 
 
-def _transfer(src: Path, dst: Path, mode: str) -> None:
-    if mode == "cut":
+def _transfer(src: Path, dst: Path, mode: _Mode) -> None:
+    if mode is _Mode.CUT:
         shutil.move(str(src), str(dst))
     elif src.is_dir() and not src.is_symlink():
         shutil.copytree(str(src), str(dst), symlinks=True)
@@ -120,7 +134,7 @@ def _transfer(src: Path, dst: Path, mode: str) -> None:
         shutil.copy2(str(src), str(dst), follow_symlinks=False)
 
 
-def _replace(src: Path, dst: Path, mode: str) -> None:
+def _replace(src: Path, dst: Path, mode: _Mode) -> None:
     """Swap *dst* for *src*; the original is removed only once the new one is in place."""
     token = uuid.uuid4().hex[:8]
     incoming = dst.parent / f".{dst.name}.macfm-incoming-{token}"
@@ -144,9 +158,9 @@ def _replace(src: Path, dst: Path, mode: str) -> None:
     _remove(outgoing)
 
 
-def _undo_incoming(src: Path, incoming: Path, mode: str) -> None:
+def _undo_incoming(src: Path, incoming: Path, mode: _Mode) -> None:
     """Put a half-finished replace back: a cut item returns to where it came from."""
-    if mode == "cut":
+    if mode is _Mode.CUT:
         shutil.move(str(incoming), str(src))
     else:
         _remove(incoming)
