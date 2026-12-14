@@ -5,7 +5,7 @@ import urllib.parse
 from pathlib import Path
 
 from PyQt6.QtCore import Qt, QObject, QThread, pyqtSignal
-from PyQt6.QtGui import QKeySequence, QShortcut, QAction, QPalette, QColor
+from PyQt6.QtGui import QKeySequence, QAction, QPalette, QColor
 from PyQt6.QtWidgets import (
     QMainWindow, QSplitter, QMenu, QDialog,
     QInputDialog, QMessageBox, QApplication, QToolBar,
@@ -113,25 +113,9 @@ class MainWindow(QMainWindow):
 
         self._sidebar.navigate.connect(lambda p: self._active_pane.navigate(p))
 
-        # ── keyboard shortcuts ────────────────────────────────────────────────
-        QShortcut(QKeySequence("Alt+Left"),       self, lambda: self._active_pane.go_back())
-        QShortcut(QKeySequence("Alt+Right"),      self, lambda: self._active_pane.go_forward())
-        QShortcut(QKeySequence("Alt+Up"),         self, lambda: self._active_pane.go_up())
-        QShortcut(QKeySequence("Ctrl+C"),         self, self._copy)
-        QShortcut(QKeySequence("Ctrl+X"),         self, self._cut)
-        QShortcut(QKeySequence("Ctrl+V"),         self, self._paste)
-        QShortcut(QKeySequence("Delete"),         self, self._delete)
-        QShortcut(QKeySequence("F2"),             self, self._rename)
-        QShortcut(QKeySequence("Ctrl+Shift+N"),   self, self._new_folder)
-        QShortcut(QKeySequence("Ctrl+H"),         self, self._toolbar._btn_hidden.toggle)
-        QShortcut(QKeySequence("F5"),             self, lambda: self._active_pane.refresh())
-        QShortcut(QKeySequence("Ctrl+T"),         self, self._new_tab)
-        QShortcut(QKeySequence("Ctrl+W"),         self, lambda: self._active_pane.close_current_tab())
-        QShortcut(QKeySequence("Ctrl+Tab"),       self, lambda: self._active_pane.next_tab())
-        QShortcut(QKeySequence("Ctrl+Shift+Tab"), self, lambda: self._active_pane.prev_tab())
-        QShortcut(QKeySequence("Ctrl+F"),         self, self._show_filter)
-        QShortcut(QKeySequence("F3"),             self, self._toggle_dual_pane)
-        QShortcut(QKeySequence("F4"),             self, self._toggle_terminal)
+        # Keyboard shortcuts live on the menu actions (see _build_menu). Don't
+        # add QShortcuts for the same keys: Qt treats a key bound twice as
+        # ambiguous and does nothing.
 
         self._on_navigated(self._tabs.current_path())
 
