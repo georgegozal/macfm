@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from core.transfer import Clipboard
+from core.transfer import Choice, Clipboard
 
 
 def make(path: Path, text: str = "x") -> Path:
@@ -73,7 +73,7 @@ def test_skip_leaves_the_existing_file_untouched(tmp_path):
 
     cb = Clipboard()
     cb.copy([str(src)])
-    result = cb.paste(str(tmp_path / "b"), answer("skip"))
+    result = cb.paste(str(tmp_path / "b"), answer(Choice.SKIP))
 
     assert existing.read_text() == "old"
     assert result.skipped == [str(src)]
@@ -86,7 +86,7 @@ def test_keep_both_adds_a_copy_suffix(tmp_path):
 
     cb = Clipboard()
     cb.copy([str(src)])
-    cb.paste(str(tmp_path / "b"), answer("keep_both"))
+    cb.paste(str(tmp_path / "b"), answer(Choice.KEEP_BOTH))
 
     assert (tmp_path / "b" / "note.txt").read_text() == "old"
     assert (tmp_path / "b" / "note copy 2.txt").read_text() == "new"
@@ -98,7 +98,7 @@ def test_keep_both_on_a_folder_keeps_the_whole_name(tmp_path):
 
     cb = Clipboard()
     cb.copy([str(tmp_path / "a" / "lib.v2")])
-    cb.paste(str(tmp_path / "b"), answer("keep_both"))
+    cb.paste(str(tmp_path / "b"), answer(Choice.KEEP_BOTH))
 
     assert (tmp_path / "b" / "lib.v2 copy" / "f.txt").read_text() == "new"
 
@@ -108,7 +108,7 @@ def test_apply_to_all_asks_only_once(tmp_path):
         make(tmp_path / "a" / n, "new")
         make(tmp_path / "b" / n, "old")
 
-    resolver = answer("skip", apply_to_all=True)
+    resolver = answer(Choice.SKIP, apply_to_all=True)
     cb = Clipboard()
     cb.copy([str(tmp_path / "a" / n) for n in ("1.txt", "2.txt", "3.txt")])
     result = cb.paste(str(tmp_path / "b"), resolver)
@@ -123,7 +123,7 @@ def test_replace_overwrites_a_file(tmp_path):
 
     cb = Clipboard()
     cb.copy([str(src)])
-    cb.paste(str(tmp_path / "b"), answer("replace"))
+    cb.paste(str(tmp_path / "b"), answer(Choice.REPLACE))
 
     assert (tmp_path / "b" / "note.txt").read_text() == "new"
 
@@ -134,7 +134,7 @@ def test_replace_on_move_swaps_the_folder_instead_of_nesting_it(tmp_path):
 
     cb = Clipboard()
     cb.cut([str(tmp_path / "a" / "proj")])
-    cb.paste(str(tmp_path / "b"), answer("replace"))
+    cb.paste(str(tmp_path / "b"), answer(Choice.REPLACE))
 
     assert sorted(p.name for p in (tmp_path / "b" / "proj").iterdir()) == ["new.txt"]
     assert not (tmp_path / "a" / "proj").exists()
@@ -146,7 +146,7 @@ def test_replace_on_copy_swaps_the_whole_folder(tmp_path):
 
     cb = Clipboard()
     cb.copy([str(tmp_path / "a" / "proj")])
-    cb.paste(str(tmp_path / "b"), answer("replace"))
+    cb.paste(str(tmp_path / "b"), answer(Choice.REPLACE))
 
     assert sorted(p.name for p in (tmp_path / "b" / "proj").iterdir()) == ["new.txt"]
 
@@ -160,7 +160,7 @@ def test_failed_replace_keeps_the_original_and_leaves_no_debris(tmp_path):
     try:
         cb = Clipboard()
         cb.copy([str(tmp_path / "a" / "proj")])
-        result = cb.paste(str(tmp_path / "b"), answer("replace"))
+        result = cb.paste(str(tmp_path / "b"), answer(Choice.REPLACE))
     finally:
         unreadable.chmod(0o644)
 
@@ -241,7 +241,7 @@ def test_replace_a_folder_with_an_item_from_inside_it(tmp_path, mode):
 
     cb = Clipboard()
     getattr(cb, mode)([str(tmp_path / "proj" / "proj")])
-    result = cb.paste(str(tmp_path), answer("replace"))
+    result = cb.paste(str(tmp_path), answer(Choice.REPLACE))
 
     assert result.failed == []
     assert sorted(p.name for p in (tmp_path / "proj").iterdir()) == ["inner.txt"]
@@ -253,7 +253,7 @@ def test_keep_both_names_by_the_pasted_item_not_the_existing_one(tmp_path):
 
     cb = Clipboard()
     cb.copy([str(src)])
-    cb.paste(str(tmp_path / "b"), answer("keep_both"))
+    cb.paste(str(tmp_path / "b"), answer(Choice.KEEP_BOTH))
 
     assert (tmp_path / "b" / "data copy.json").read_text() == "file"
 
@@ -287,7 +287,7 @@ def test_replace_that_fails_mid_swap_leaves_everything_as_it_was(tmp_path, monke
 
     cb = Clipboard()
     getattr(cb, mode)([str(src)])
-    result = cb.paste(str(tmp_path / "b"), answer("replace"))
+    result = cb.paste(str(tmp_path / "b"), answer(Choice.REPLACE))
 
     assert src.read_text() == "new"
     assert existing.read_text() == "old"

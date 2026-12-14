@@ -9,6 +9,8 @@ from PyQt6.QtWidgets import (
     QPushButton, QCheckBox, QFrame
 )
 
+from core.transfer import Choice
+
 
 def _file_info(path: Path) -> str:
     try:
@@ -32,7 +34,7 @@ class ConflictDialog(QDialog):
     """
     Shows when a file already exists at the destination.
 
-    Result via .choice:  "skip" | "replace" | "keep_both"
+    Result via .choice:  a core.transfer.Choice (SKIP if the dialog is closed)
     .apply_to_all:       True if user checked the checkbox
     """
 
@@ -40,7 +42,7 @@ class ConflictDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle("File Already Exists")
         self.setMinimumWidth(480)
-        self.choice: str = "skip"
+        self.choice: Choice = Choice.SKIP
         self.apply_to_all: bool = False
 
         src_p, dst_p = Path(src), Path(dst)
@@ -78,16 +80,16 @@ class ConflictDialog(QDialog):
 
         btn_skip = QPushButton("Skip")
         btn_skip.setToolTip("Do not copy/move this file")
-        btn_skip.clicked.connect(lambda: self._choose("skip"))
+        btn_skip.clicked.connect(lambda: self._choose(Choice.SKIP))
 
         btn_replace = QPushButton("Replace")
         btn_replace.setToolTip("Overwrite the existing file")
-        btn_replace.clicked.connect(lambda: self._choose("replace"))
+        btn_replace.clicked.connect(lambda: self._choose(Choice.REPLACE))
 
         btn_keep = QPushButton("Keep Both")
         btn_keep.setDefault(True)
         btn_keep.setToolTip('Save as "<name> copy.<ext>"')
-        btn_keep.clicked.connect(lambda: self._choose("keep_both"))
+        btn_keep.clicked.connect(lambda: self._choose(Choice.KEEP_BOTH))
 
         for b in (btn_skip, btn_replace, btn_keep):
             btn_row.addWidget(b)
@@ -101,7 +103,7 @@ class ConflictDialog(QDialog):
         w.setAlignment(Qt.AlignmentFlag.AlignTop)
         return w
 
-    def _choose(self, choice: str):
+    def _choose(self, choice: Choice):
         self.choice = choice
         self.apply_to_all = self._chk.isChecked()
         self.accept()
