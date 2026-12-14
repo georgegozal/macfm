@@ -190,6 +190,7 @@ def test_cut_into_its_own_folder_does_nothing_and_keeps_the_clipboard(tmp_path):
 
     assert [p.name for p in (tmp_path / "a").iterdir()] == ["note.txt"]
     assert result.done == [] and result.failed == []
+    assert result.already_there == [str(src)]
     assert not cb.is_empty()
 
 

@@ -34,6 +34,7 @@ class TabManager(QWidget):
     request_new_file         = pyqtSignal()
     request_open_terminal    = pyqtSignal()
     request_open_in_new_tab  = pyqtSignal(str)
+    request_paste_into       = pyqtSignal(str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -106,6 +107,7 @@ class TabManager(QWidget):
         browser.request_new_file.connect(self.request_new_file)
         browser.request_open_terminal.connect(self.request_open_terminal)
         browser.request_open_in_new_tab.connect(self.request_open_in_new_tab)
+        browser.request_paste_into.connect(self.request_paste_into)
 
     def _on_browser_navigated(self, path: str):
         # update the tab title

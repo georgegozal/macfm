@@ -41,6 +41,7 @@ class TransferResult:
     done: list[str] = field(default_factory=list)       # destination paths written
     skipped: list[str] = field(default_factory=list)    # source paths left alone
     failed: list[tuple[str, str]] = field(default_factory=list)  # (source, reason)
+    already_there: list[str] = field(default_factory=list)  # cut into its own folder
 
 
 class Clipboard:
@@ -77,6 +78,7 @@ class Clipboard:
                 if source.parent.resolve() == dest.resolve():
                     if self._mode is _Mode.CUT:
                         unmoved.append(src)          # already here: nothing to do
+                        result.already_there.append(src)
                         continue
                     choice = Choice.KEEP_BOTH               # Finder: duplicate as "name copy"
                 elif _exists(dst):
