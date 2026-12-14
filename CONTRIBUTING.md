@@ -19,6 +19,13 @@ pip install -r requirements.txt
 python main.py
 ```
 
+Run the tests (no display needed):
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest
+```
+
 See [README.md](README.md#run-without-installing) for one-line install and macOS app packaging.
 
 ## Pull request workflow
@@ -41,7 +48,7 @@ Use prefixes like the existing history:
 
 ## Code layout
 
-- **`core/`** — filesystem and OS operations (no Qt imports).
+- **`core/`** — filesystem and OS operations (no Qt imports). `core/transfer.py` owns copy / cut / paste and conflict rules; its tests are in `tests/test_transfer.py`.
 - **`ui/`** — PyQt6 widgets, signals/slots, themes.
 
 ## License

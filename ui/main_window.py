@@ -21,7 +21,7 @@ from ui.network_dialog   import NetworkConnectDialog
 from ui.rename_dialog    import RenameDialog
 from ui.terminal_pane    import TerminalPane
 from core import fs
-from core.fs import CONFLICT_EXISTS
+from core.transfer import Clipboard, Conflict
 
 
 class _MountWorker(QObject):
@@ -47,8 +47,7 @@ class MainWindow(QMainWindow):
         self.resize(1200, 720)
         self._start_path = start_path
 
-        self._clipboard: list[str] = []
-        self._clipboard_mode: str = "copy"
+        self._clipboard = Clipboard()
         self._current_theme_key: str = "dark"
 
         # ── widgets ──────────────────────────────────────────────────────────
@@ -388,52 +387,53 @@ class MainWindow(QMainWindow):
     def _new_tab(self):
         self._active_pane.new_tab(self._active_pane.current_path())
 
-    # ── paste with conflict resolution ───────────────────────────────────────
-
-    def _resolve_conflicts(self, sources: list[str], dst_dir: str, mode: str) -> None:
-        remembered: str | None = None
-        for src in sources:
-            dst_path = Path(dst_dir) / Path(src).name
-            resolution = remembered
-            if resolution is None and dst_path.exists():
-                dlg = ConflictDialog(src, str(dst_path), self)
-                dlg.exec()
-                resolution = dlg.choice
-                if dlg.apply_to_all:
-                    remembered = resolution
-            on_conflict = resolution if resolution else "replace"
-            try:
-                if mode == "copy":
-                    fs.copy(src, dst_dir, on_conflict=on_conflict)
-                else:
-                    fs.move(src, dst_dir, on_conflict=on_conflict)
-            except Exception as e:
-                QMessageBox.warning(self, "Error", str(e))
-        self._active_pane.refresh()
-
-    # ── file operations ───────────────────────────────────────────────────────
+    # ── copy / cut / paste ───────────────────────────────────────────────────
 
     def _copy(self):
         sel = self._active_pane.selected_paths()
         if sel:
-            self._clipboard = sel
-            self._clipboard_mode = "copy"
+            self._clipboard.copy(sel)
             self._statusbar.show_message(f"{len(sel)} item(s) copied")
 
     def _cut(self):
         sel = self._active_pane.selected_paths()
         if sel:
-            self._clipboard = sel
-            self._clipboard_mode = "cut"
+            self._clipboard.cut(sel)
             self._statusbar.show_message(f"{len(sel)} item(s) cut")
 
     def _paste(self):
-        if not self._clipboard:
+        if self._clipboard.is_empty():
             return
-        dst = self._active_pane.current_path()
-        self._resolve_conflicts(self._clipboard, dst, self._clipboard_mode)
-        if self._clipboard_mode == "cut":
-            self._clipboard = []
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        try:
+            result = self._clipboard.paste(
+                self._active_pane.current_path(), self._ask_conflict
+            )
+        finally:
+            QApplication.restoreOverrideCursor()
+        self._active_pane.refresh()
+
+        msg = f"{len(result.done)} item(s) pasted"
+        if result.skipped:
+            msg += f", {len(result.skipped)} skipped"
+        if result.failed:
+            msg += f", {len(result.failed)} failed"
+            lines = [f"{Path(src).name}: {reason}" for src, reason in result.failed[:10]]
+            if len(result.failed) > 10:
+                lines.append(f"… and {len(result.failed) - 10} more")
+            QMessageBox.warning(self, "Some items could not be pasted", "\n".join(lines))
+        self._statusbar.show_message(msg)
+
+    def _ask_conflict(self, conflict: Conflict) -> tuple[str, bool]:
+        QApplication.restoreOverrideCursor()
+        try:
+            dlg = ConflictDialog(conflict.source, conflict.destination, self)
+            dlg.exec()
+            return dlg.choice, dlg.apply_to_all
+        finally:
+            QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+
+    # ── file operations ───────────────────────────────────────────────────────
 
     def _delete(self):
         sel = self._active_pane.selected_paths()
