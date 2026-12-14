@@ -27,22 +27,6 @@ def reveal_in_finder(path: str) -> None:
     subprocess.Popen(["open", "-R", path])
 
 
-def move_to_trash(paths: list[str]) -> None:
-    """Move files/dirs to macOS Trash via osascript."""
-    for path in paths:
-        p = Path(path)
-        if p.exists():
-            trash = Path.home() / ".Trash" / p.name
-            # avoid collision
-            if trash.exists():
-                stem, suffix = p.stem, p.suffix
-                i = 1
-                while trash.exists():
-                    trash = Path.home() / ".Trash" / f"{stem} {i}{suffix}"
-                    i += 1
-            shutil.move(str(p), str(trash))
-
-
 def rename(src: str, new_name: str) -> str:
     """Rename a file/dir in-place, return new path."""
     src_path = Path(src)

@@ -10,6 +10,7 @@ from PyQt6.QtWidgets import (
 )
 
 from core.fs import list_volumes, human_size
+from core.trash import system_trash
 
 
 _BOOKMARKS_FILE = (
@@ -19,7 +20,7 @@ _RECENTS_FILE = (
     Path.home() / "Library" / "Application Support" / "macfm" / "recents.json"
 )
 _MAX_RECENTS = 10
-_TRASH = Path.home() / ".Trash"
+_TRASH = system_trash().files_dir
 
 _ROLE_PATH      = Qt.ItemDataRole.UserRole
 _ROLE_REMOVABLE = Qt.ItemDataRole.UserRole + 1
@@ -49,7 +50,7 @@ def _sep() -> QFrame:
 
 
 def _trash_size() -> str:
-    """Return human-readable total size of ~/.Trash."""
+    """Return human-readable total size of the Trash."""
     try:
         total = 0
         for entry in os.scandir(_TRASH):
@@ -184,7 +185,11 @@ class Sidebar(QWidget):
                 label = f"Trash  {sz}" if sz else "Trash"
                 item.setText(f"  {label}")
                 return
-        # Not yet added — create it
+        # Not yet added — create it (the folder may not exist on a fresh system)
+        try:
+            _TRASH.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            pass
         sz = _trash_size()
         label = f"Trash  {sz}" if sz else "Trash"
         self._places_list.addItem(self._make_item(label, str(_TRASH)))
