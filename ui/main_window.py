@@ -440,20 +440,32 @@ class MainWindow(QMainWindow):
         sel = self._active_pane.selected_paths()
         if not sel:
             return
+        trash = system_trash()
+        in_trash = trash.contains(sel[0])
         names = "\n".join(Path(p).name for p in sel[:5])
         if len(sel) > 5:
             names += f"\n… and {len(sel) - 5} more"
+        if in_trash:
+            title, question = "Delete Permanently", f"Delete permanently? This cannot be undone.\n\n{names}"
+        else:
+            title, question = "Move to Trash", f"Move to Trash?\n\n{names}"
         reply = QMessageBox.question(
-            self, "Move to Trash", f"Move to Trash?\n\n{names}",
+            self, title, question,
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
         )
-        if reply == QMessageBox.StandardButton.Yes:
-            try:
-                system_trash().put(sel)
-            except Exception as e:
-                QMessageBox.warning(self, "Delete error", str(e))
-            self._active_pane.refresh()
-            self._sidebar._refresh_trash_label()
+        if reply != QMessageBox.StandardButton.Yes:
+            return
+        failed = trash.erase(sel) if in_trash else trash.put(sel)
+        self._active_pane.refresh()
+        self._sidebar._refresh_trash_label()
+        if failed:
+            lines = [f"{Path(p).name}: {reason}" for p, reason in failed[:10]]
+            if len(failed) > 10:
+                lines.append(f"… and {len(failed) - 10} more")
+            QMessageBox.warning(self, "Some items could not be deleted", "\n".join(lines))
+        else:
+            done = "Deleted" if in_trash else "Moved to Trash"
+            self._statusbar.show_message(f"{done}: {len(sel)} item(s)")
 
     def _rename(self):
         sel = self._active_pane.selected_paths()
